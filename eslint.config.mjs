@@ -15,4 +15,7 @@ export default [
       'test/coverage/__outputs__/**/*',
     ],
   },
+  {
+    rules: { 'sonarjs/no-empty-test-file': 'off' },
+  },
 ];
