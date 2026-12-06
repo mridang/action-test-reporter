@@ -65,7 +65,5 @@ export const DEFAULT_TITLE = 'Test report';
 
 
 export abstract class Sink {
-  write(line: string): void {
-    return;
-  }
+  abstract write(line: string): void;
 }
