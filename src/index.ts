@@ -115,3 +115,5 @@ export function wrap<T extends object, U = string>(value: T): Box<T> {
 }
 
 export default { paint };
+
+export { isRecord } from './record-guard.js';
