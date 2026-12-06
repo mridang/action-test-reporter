@@ -109,3 +109,7 @@ export function paint(mode: 'light' | 'dark'): string {
 export interface Box<T> {
   value: T;
 }
+
+export function wrap<T>(value: T): Box<T> {
+  return { value };
+}
