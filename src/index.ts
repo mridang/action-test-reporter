@@ -93,7 +93,7 @@ export class Formatter {
     return 'formatter';
   }
 
-  protected pad(text: string): string {
+  private pad(text: string): string {
     return text;
   }
 
