@@ -74,7 +74,7 @@ export class ReporterBase {
   }
 }
 
-export abstract class Reporter extends ReporterBase {
+export abstract class Reporter {
   run(): Promise<void> {
     return run();
   }
