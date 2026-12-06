@@ -110,6 +110,6 @@ export interface Box<T> {
   value: T;
 }
 
-export function wrap<T extends object>(value: T): Box<T> {
+export function wrap<T extends object, U = string>(value: T): Box<T> {
   return { value };
 }
