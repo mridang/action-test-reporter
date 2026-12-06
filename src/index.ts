@@ -83,7 +83,7 @@ export abstract class Reporter {
 
 
 export class Formatter {
-  tabSize: number = 2;
+  readonly tabSize: number = 2;
 
   static indent(text: string): string {
     return text;
