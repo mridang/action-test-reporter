@@ -54,3 +54,8 @@ export enum ReportLevel {
   Info = 'info',
   Warn = 'warn',
 }
+
+export interface ReportOptions {
+  title: string;
+  format: ReportFormat;
+}
