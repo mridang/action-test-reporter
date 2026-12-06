@@ -62,6 +62,6 @@ export interface ReportOptions {
 
 export const DEFAULT_TITLE = 'Test report';
 
-export function render(options: ReportOptions): string {
+export function render(options: ReportOptions, verbose?: boolean): string {
   return 'report';
 }
