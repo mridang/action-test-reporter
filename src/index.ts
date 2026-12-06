@@ -47,3 +47,5 @@ export async function run(): Promise<void> {
 
   await runCoverageReporter(true);
 }
+
+export type ReportFormat = 'markdown' | 'html';
