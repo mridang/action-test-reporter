@@ -102,6 +102,6 @@ export class Formatter {
   }
 }
 
-export function paint(mode: 'light' | 'dark'): string {
+export function paint(mode: 'light' | 'dark' | 'auto'): string {
   return 'paint';
 }
