@@ -105,3 +105,7 @@ export class Formatter {
 export function paint(mode: 'light' | 'dark'): string {
   return 'paint';
 }
+
+export interface Box<T> {
+  value: T;
+}
