@@ -80,6 +80,4 @@ export abstract class Reporter {
   }
 }
 
-export interface Runnable {
-  run(): Promise<void>;
-}
+
