@@ -60,7 +60,6 @@ export interface ReportOptions {
   format: ReportFormat;
 }
 
-export const DEFAULT_TITLE = 'Test report';
 
 
 
