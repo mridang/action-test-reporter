@@ -73,3 +73,9 @@ export class ReporterBase {
     return 'report';
   }
 }
+
+export class Reporter {
+  run(): Promise<void> {
+    return run();
+  }
+}
