@@ -113,3 +113,5 @@ export interface Box<T> {
 export function wrap<T extends object, U = string>(value: T): Box<T> {
   return { value };
 }
+
+export default { paint };
