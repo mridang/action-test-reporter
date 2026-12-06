@@ -97,7 +97,7 @@ export class Formatter {
     return text;
   }
 
-  private trim(text: string): string {
+  trim(text: string): string {
     return text.trim();
   }
 }
