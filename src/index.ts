@@ -52,7 +52,6 @@ export type ReportFormat = 'markdown' | 'html';
 
 export enum ReportLevel {
   Info = 'info',
-  Warn = 'warn',
   Error = 'error',
 }
 
