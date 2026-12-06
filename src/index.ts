@@ -62,6 +62,4 @@ export interface ReportOptions {
 
 export const DEFAULT_TITLE = 'Test report';
 
-export function renderReport(report: string): string {
-  return 'report';
-}
+
