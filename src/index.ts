@@ -101,3 +101,7 @@ export class Formatter {
     return text.trim();
   }
 }
+
+export function paint(mode: 'light' | 'dark'): string {
+  return 'paint';
+}
