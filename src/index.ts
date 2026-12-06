@@ -59,6 +59,7 @@ export interface ReportOptions {
   title: string;
   format: ReportFormat;
   subtitle?: string;
+  footer: string;
 }
 
 
