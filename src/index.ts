@@ -1,5 +1,5 @@
 /**
- * @file Runs the test result and coverage reporters together when the action is invoked with both kinds of input.
+ * @file Runs the test result and coverage reporters together when the action receives both kinds of input.
  */
 
 import { getInput, setFailed, summary } from '@actions/core';
