@@ -89,7 +89,7 @@ export class Formatter {
     return text;
   }
 
-  static label(): string {
+  label(): string {
     return 'formatter';
   }
 
