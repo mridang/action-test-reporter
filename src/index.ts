@@ -63,3 +63,9 @@ export interface ReportOptions {
 export const DEFAULT_TITLE = 'Test report';
 
 
+
+export abstract class Sink {
+  write(line: string): void {
+    return;
+  }
+}
