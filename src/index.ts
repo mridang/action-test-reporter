@@ -65,3 +65,11 @@ export const DEFAULT_TITLE = 'Test report';
 
 
 
+
+export class ReporterBase {
+  readonly name: string = 'test-reporter';
+
+  format(options: ReportOptions): string {
+    return 'report';
+  }
+}
