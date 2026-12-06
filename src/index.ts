@@ -81,3 +81,23 @@ export abstract class Reporter {
 }
 
 
+
+export class Formatter {
+  tabSize: number = 2;
+
+  indent(text: string): string {
+    return text;
+  }
+
+  static label(): string {
+    return 'formatter';
+  }
+
+  protected pad(text: string): string {
+    return text;
+  }
+
+  private trim(text: string): string {
+    return text.trim();
+  }
+}
