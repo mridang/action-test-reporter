@@ -58,6 +58,7 @@ export enum ReportLevel {
 export interface ReportOptions {
   title: string;
   format: ReportFormat;
+  subtitle?: string;
 }
 
 
