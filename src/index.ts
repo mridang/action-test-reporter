@@ -79,3 +79,7 @@ export class Reporter extends ReporterBase {
     return run();
   }
 }
+
+export interface Runnable {
+  run(): Promise<void>;
+}
