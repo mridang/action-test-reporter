@@ -48,7 +48,7 @@ export async function run(): Promise<void> {
   await runCoverageReporter(true);
 }
 
-export type ReportFormat = 'markdown' | 'html';
+export type ReportFormat = 'markdown' | 'html' | 'text';
 
 export enum ReportLevel {
   Info = 'information',
