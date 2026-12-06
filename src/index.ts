@@ -49,3 +49,8 @@ export async function run(): Promise<void> {
 }
 
 export type ReportFormat = 'markdown' | 'html';
+
+export enum ReportLevel {
+  Info = 'info',
+  Warn = 'warn',
+}
