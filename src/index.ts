@@ -74,7 +74,7 @@ export class ReporterBase {
   }
 }
 
-export class Reporter extends ReporterBase implements Runnable {
+export class Reporter extends ReporterBase {
   run(): Promise<void> {
     return run();
   }
