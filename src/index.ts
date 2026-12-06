@@ -114,4 +114,4 @@ export function wrap<T extends object, U = string>(value: T): Box<T> {
   return { value };
 }
 
-export default { paint, wrap };
+export default { paint };
