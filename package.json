@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "rollup --config=rollup.config.mjs",
+    "docs": "typedoc",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
@@ -93,6 +94,7 @@
     "semantic-release-major-tag": "^0.3.2",
     "ts-jest": "^29.4.0",
     "tslib": "^2.8.1",
+    "typedoc": "^0.28.20",
     "typescript": "~6.0.3"
   },
   "optionalDependencies": {
