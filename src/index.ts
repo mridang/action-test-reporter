@@ -12,7 +12,7 @@ import { run as runCoverageReporter } from './coverage/main.js';
  * @example
  * await run();
  */
-export async function run(): Promise<void> {
+export async function runCheck(): Promise<void> {
   const resultsPath = getInput('results-path', { required: false }).trim();
   const coveragePath = getInput('coverage-path', { required: false }).trim();
   const hasResults = resultsPath.length > 0;
