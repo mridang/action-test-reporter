@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="1" failures="0" errors="0">
+<testsuite name="__tests__/main.test.js" errors="0" failures="0" skipped="0" tests="1">
+<testcase classname="__tests__/main.test.js" name="adds numbers" time="0.5"/>
+</testsuite>
+</testsuites>
