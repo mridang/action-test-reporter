@@ -22,7 +22,7 @@ TestRunResult {
       "totalTime": 0,
     },
   ],
-  "totalTime": undefined,
+  "totalTime": 0,
 }
 `;
 

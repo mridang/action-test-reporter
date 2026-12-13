@@ -97,6 +97,29 @@ describe('jest-junit tests', () => {
     expect(result.result).toBe('success');
   });
 
+  test('durations are zero when testsuites and testsuite elements have no time attribute', async () => {
+    const fixturePath = path.join(
+      testDir,
+      '..',
+      '__fixtures__',
+      'jest-junit-missing-time.xml',
+    );
+    const filePath = normalizeFilePath(
+      path.relative(path.join(testDir, '..'), fixturePath),
+    );
+    const fileContent = await readFile(fixturePath, { encoding: 'utf8' });
+
+    const opts: ParseOptions = {
+      parseErrors: true,
+      trackedFiles: [],
+    };
+
+    const parser = new JestJunitParser(opts);
+    const result = await parser.parse(filePath, fileContent);
+    expect(result.time).toBe(0);
+    expect(result.suites[0].time).toBe(0);
+  });
+
   test('report from ./reports/jest test results matches snapshot', async () => {
     const fixturePath = path.join(testDir, '../__fixtures__', 'jest-junit.xml');
     const outputPath = path.join(testDir, '../__outputs__', 'jest-junit.md');
