@@ -46467,10 +46467,10 @@ class JestJunitParser {
             ? []
             : junit.testsuites.testsuite.map((ts) => {
                 const name = this.escapeCharacters(ts.$.name.trim());
-                const time = Number.parseFloat(ts.$.time) * 1000;
+                const time = (Number.parseFloat(ts.$.time) || 0) * 1000;
                 return new TestSuiteResult(name, this.getGroups(ts), time);
             });
-        const time = junit.testsuites.$ && Number.parseFloat(junit.testsuites.$.time) * 1000;
+        const time = (Number.parseFloat(junit.testsuites.$?.time ?? '') || 0) * 1000;
         return new TestRunResult(path, suites, time);
     }
     isProbablyJestReport(junit) {
