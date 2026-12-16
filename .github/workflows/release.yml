@@ -37,7 +37,9 @@ jobs:
         run: npm ci
 
       - name: Run semantic-release
+        uses: mridang/action-semantic-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npx semantic-release --extends ./release.config.mjs
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
