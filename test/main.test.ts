@@ -2,7 +2,8 @@
  * @file Tests the action end to end with the GitHub Actions core module mocked.
  */
 
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { beforeEach, expect, jest, test } from '@jest/globals';
@@ -41,6 +42,15 @@ const coreMock = {
 
 // eslint-disable-next-line tslop/no-module-mocking -- the entry point calls @actions/core directly, which reads the job environment and writes to the job log, so the module is the only seam
 jest.unstable_mockModule('@actions/core', () => coreMock);
+
+// eslint-disable-next-line tslop/no-module-mocking -- the library talks to the artifact service of a running job, which a test does not have
+jest.unstable_mockModule('@actions/artifact', () => ({
+  DefaultArtifactClient: class {
+    readonly uploadArtifact = async (): Promise<never> => {
+      throw new Error('no artifact service');
+    };
+  },
+}));
 
 const { run } = await import('../src/index.js');
 
@@ -183,4 +193,31 @@ test('fails when neither results nor coverage paths are provided', async () => {
   expect(coreMock.setFailed).toHaveBeenCalledWith(
     "Either 'results-path' or 'coverage-path' must be provided to generate a report.",
   );
+});
+
+test('annotates a failed test and keeps the build result when the report cannot be stored', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'annotated-'));
+  const file = path.join(dir, 'annotated.xml');
+  await writeFile(
+    file,
+    '<testsuites><testsuite name="s" time="0.1"><testcase classname="s" name="fails" time="0.1">' +
+      '<failure message="boom">at test/main.test.ts:7:1</failure></testcase></testsuite></testsuites>',
+  );
+  setInputs({
+    'results-path': file,
+    collapsed: 'auto',
+    'list-suites': 'all',
+    'list-tests': 'all',
+    'max-annotations': '10',
+    'fail-on-error': 'false',
+    'fail-on-empty': 'true',
+  });
+
+  await run();
+
+  expect(coreMock.error).toHaveBeenCalledWith(
+    'at test/main.test.ts:7:1',
+    expect.objectContaining({ file: 'test/main.test.ts', startLine: 7 }),
+  );
+  expect(coreMock.setFailed).not.toHaveBeenCalled();
 });

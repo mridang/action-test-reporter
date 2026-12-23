@@ -14,6 +14,8 @@ import {
   warning,
 } from '@actions/core';
 
+import { annotateFailures } from './annotations.js';
+import { uploadResults } from './upload.js';
 import { LocalFileProvider } from './input-providers/local-file-provider.js';
 import { detectTestFormat } from './parsers/index.js';
 import { SummaryFormatter } from './formatter/summary-formatter.js';
@@ -75,6 +77,8 @@ class TestReporter {
     getInput('only-summary', { required: false }) === 'true';
   readonly badgeTitle = getInput('badge-title', { required: false });
   readonly reportTitle = getInput('report-title', { required: false });
+  readonly uploadResults =
+    getInput('upload-results', { required: false }) !== 'false';
   readonly collapsed = toCollapseMode(
     getInput('collapsed', { required: false }),
   );
@@ -132,6 +136,12 @@ class TestReporter {
     };
 
     const input = await inputProvider.load();
+    // Stored before parsing, so a report that cannot be parsed is kept too.
+    if (this.uploadResults) {
+      await uploadResults(
+        Object.values(input).flatMap((files) => files.map(({ file }) => file)),
+      );
+    }
     // Reports are created one after the other so each one gets its own log group in order.
     const reportOutputs = await Object.entries(input).reduce(
       async (previous, [reportName, files]) => {
@@ -158,6 +168,13 @@ class TestReporter {
     const shortSummaries = reportOutputs
       .map((output) => output.shortSummary)
       .filter(Boolean);
+
+    annotateFailures(
+      results,
+      trackedFiles,
+      this.maxAnnotations,
+      process.env.GITHUB_WORKSPACE,
+    );
 
     const isFailed = results.some((tr) => tr.result === 'failed');
     const conclusion = isFailed ? 'failure' : 'success';

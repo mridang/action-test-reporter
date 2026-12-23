@@ -60,6 +60,7 @@
   "homepage": "https://github.com/mridang/action-test-reporter",
   "bugs": "https://github.com/mridang/action-test-reporter/issues",
   "dependencies": {
+    "@actions/artifact": "^6.3.1",
     "@actions/core": "^3.0.1",
     "@actions/exec": "^1.1.1",
     "fast-glob": "^3.3.3",

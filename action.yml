@@ -37,9 +37,15 @@ inputs:
     default: all
   max-annotations:
     description: >
-      Limits parsing effort for errors. Must be less or equal to 50.
+      The most failed tests to annotate on their source line. 0 turns annotations
+      off. Must be less or equal to 50. GitHub shows about 10 per step.
     required: false
     default: '10'
+  upload-results:
+    description: >
+      Store the result files as the artifact test-results-<job>, kept 14 days.
+    required: false
+    default: 'true'
   fail-on-error:
     description: Set this action as failed if test report contains any failed test.
     required: false
