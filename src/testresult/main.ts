@@ -169,15 +169,16 @@ class TestReporter {
       .map((output) => output.shortSummary)
       .filter(Boolean);
 
-    // An annotation is extra, so a fault in finding a source line must not fail the run.
-    await annotateFailures(
-      results,
-      trackedFiles,
-      this.maxAnnotations,
-      process.env.GITHUB_WORKSPACE,
-    ).catch((cause: unknown) => {
+    // An annotation is extra, so a fault in writing one must not fail the run.
+    try {
+      annotateFailures(
+        results,
+        this.maxAnnotations,
+        process.env.GITHUB_WORKSPACE,
+      );
+    } catch (cause) {
       warning(`Could not annotate the failed tests: ${String(cause)}`);
-    });
+    }
 
     const isFailed = results.some((tr) => tr.result === 'failed');
     const conclusion = isFailed ? 'failure' : 'success';

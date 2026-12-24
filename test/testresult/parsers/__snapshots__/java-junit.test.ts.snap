@@ -40,9 +40,7 @@ at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:62
 at java.lang.Thread.run(Thread.java:748)
 
     ",
-                "line": 29,
                 "message": "java.lang.AssertionError: expected [1.2.1] but found [1.2.0]",
-                "path": "pulsar-common/src/test/java/org/apache/pulsar/AddMissingPatchVersionTest.java",
               },
               "name": "testVersionStrings",
               "result": "failed",
@@ -99,9 +97,7 @@ at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:62
 at java.lang.Thread.run(Thread.java:748)
 
     ",
-                "line": 29,
                 "message": "java.lang.AssertionError: expected [1.2.1] but found [1.2.0]",
-                "path": "pulsar-common/src/test/java/org/apache/pulsar/AddMissingPatchVersionTest.java",
               },
               "name": "testVersionStrings",
               "result": "failed",

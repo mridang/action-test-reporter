@@ -9,8 +9,6 @@ import { describe, expect, test } from '@jest/globals';
 import {
   DartJsonParser,
   FLUTTER_EXCEPTION_PRINT,
-  matchDartFrame,
-  matchFlutterFrame,
 } from '../../../src/testresult/parsers/dart-json/dart-json-parser.js';
 import { randomStrings, referencePattern } from '../helpers/fuzz.js';
 import {
@@ -196,54 +194,67 @@ describe('dart-json tests', () => {
   });
 });
 
-describe('dart stack trace patterns match the original patterns', () => {
-  const originalDart = referencePattern(
-    '',
-    '^(?!package:)(.*)',
-    String.raw`\s+(\d+):\d+\s+`,
-  );
-  const originalFlutter = referencePattern(
-    '',
-    String.raw`^#\d+\s+.*`,
-    String.raw`\((?!package:)(.*)`,
-    String.raw`:(\d+):\d+\)$`,
-  );
+describe('dart-json failure locations', () => {
+  const tracked = ['test/a_test.dart'];
+  const suite = 'file:///work/test/a_test.dart';
+  const own = { url: suite, line: 4 };
+  const helper = 'package:flutter_test/src/widget_tester.dart';
+
+  test.each([
+    ['the url and line of the test', own, ['test/a_test.dart', 4]],
+    [
+      'the root url and line of a helper',
+      { url: helper, line: 171, root_url: suite, root_line: 9 },
+      ['test/a_test.dart', 9],
+    ],
+    [
+      'the suite file without a line for a helper with no root url',
+      { url: helper, line: 171 },
+      ['test/a_test.dart', null],
+    ],
+    [
+      'the suite file without a line when the url is untracked',
+      { url: 'file:///work/test/gone.dart', line: 3 },
+      ['test/a_test.dart', null],
+    ],
+  ])('places a failure on %s', async (_, fields, expected) => {
+    const events = [
+      { type: 'suite', suite: { id: 0, path: 'test/a_test.dart' } },
+      { type: 'group', group: { id: 1, suiteID: 0, testCount: 1 } },
+      {
+        type: 'testStart',
+        time: 0,
+        test: { id: 2, name: 't', suiteID: 0, groupIDs: [1], ...fields },
+      },
+      {
+        type: 'error',
+        testID: 2,
+        error: 'boom',
+        stackTrace: 'test/a_test.dart 99:5  main',
+      },
+      { type: 'testDone', testID: 2, result: 'error', time: 1 },
+    ];
+    const parser = new DartJsonParser({
+      parseErrors: true,
+      trackedFiles: tracked,
+      workDir: '/work/',
+    });
+    const report = await parser.parse(
+      'r.json',
+      events.map((event) => JSON.stringify(event)).join('\n'),
+    );
+    const error = report.suites[0].groups[0].tests[0].error;
+
+    expect([error?.path, error?.line ?? null]).toEqual(expected);
+  });
+});
+
+describe('the Flutter exception pattern matches the original pattern', () => {
   const originalPrint = referencePattern(
     'ms',
     String.raw`^══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═+\s+(.*)`,
     String.raw`\s+When the exception was thrown, this was the stack:`,
   );
-
-  test('reads the same Dart frames from random lines', () => {
-    const samples = randomStrings(
-      ['a', 'b', ' ', ' ', '\t', ':', ':', '1', '2', '/', 'package:', '('],
-      150_000,
-      14,
-    );
-    for (const sample of samples) {
-      const match = originalDart.exec(sample);
-      expect({ sample, frame: matchDartFrame(sample) }).toEqual({
-        sample,
-        frame: match === null ? undefined : [match[1], match[2]],
-      });
-    }
-  });
-
-  test('reads the same Flutter frames from random lines', () => {
-    const samples = randomStrings(
-      ['a', ' ', ' ', ':', ':', '1', '2', '/', 'package:', '(', '(', ')'],
-      150_000,
-      16,
-      '#1 ',
-    );
-    for (const sample of samples) {
-      const match = originalFlutter.exec(sample);
-      expect({ sample, frame: matchFlutterFrame(sample) }).toEqual({
-        sample,
-        frame: match === null ? undefined : [match[1], match[2]],
-      });
-    }
-  });
 
   test('reads the same exception text from random prints', () => {
     const header = '══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═';
@@ -265,18 +276,11 @@ describe('dart stack trace patterns match the original patterns', () => {
 
   test('stays fast on long adversarial input', () => {
     const started = Date.now();
-    expect(matchDartFrame(`a${' '.repeat(200_000)}x`)).toBeUndefined();
-    expect(matchFlutterFrame(`#1 ${'('.repeat(200_000)}`)).toBeUndefined();
-    expect(
-      matchFlutterFrame(`#1 ${'(package:'.repeat(50_000)}:1:2)`),
-    ).toBeUndefined();
     expect(
       FLUTTER_EXCEPTION_PRINT.exec(
         `══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═${' '.repeat(200_000)}x`,
       ),
     ).toBeNull();
     expect(Date.now() - started).toBeLessThan(1000);
-    expect(originalDart.exec(`a${' '.repeat(3000)}x`)).toBeNull();
-    expect(matchDartFrame(`a${' '.repeat(3000)}x`)).toBeUndefined();
   });
 });

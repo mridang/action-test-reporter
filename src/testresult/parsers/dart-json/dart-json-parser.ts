@@ -2,7 +2,11 @@
  * @file Parses the JSON event stream written by the Dart test runner.
  */
 
-import { getBasePath, normalizeFilePath } from '../../utils/path-utilities.js';
+import {
+  getBasePath,
+  normalizeFilePath,
+  reportedLocation,
+} from '../../utils/path-utilities.js';
 import {
   TestRunResult,
   TestSuiteResult,
@@ -44,8 +48,6 @@ function isReportEvent(value: unknown): value is ReportEvent {
   return isRecord(value) && typeof value.type === 'string';
 }
 
-const DART_FRAME_PATTERN = /^(?!package:)(.*)\s(\d+):\d+\s/u;
-const FLUTTER_FRAME_PATTERN = /^(#\d+\s)(.*):(\d+):\d+\)$/u;
 const USELESS_MESSAGE_PATTERN =
   /^Test failed\. See exception logs above\.\nThe test description was:/mu;
 
@@ -55,47 +57,6 @@ const USELESS_MESSAGE_PATTERN =
  */
 export const FLUTTER_EXCEPTION_PRINT =
   /^══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═+\s(.*)\sWhen the exception was thrown, this was the stack:/msu;
-
-/**
- * Extracts the file path and line number from a Dart stack trace line such as
- * `lib/main.dart 12:5  main`. A single whitespace character must precede the line number, because the greedy
- * path group already absorbs any further whitespace and the scan then stays linear.
- * @param line - A single line of the stack trace.
- * @returns The file path and the line number text, or undefined when the line is not a project frame.
- * @example
- * const match = matchDartFrame('test/a_test.dart 12:5  main');
- */
-export function matchDartFrame(
-  line: string,
-): [path: string, line: string] | undefined {
-  const match = DART_FRAME_PATTERN.exec(line);
-  return match === null ? undefined : [match[1], match[2]];
-}
-
-/**
- * Extracts the file path and line number from a Flutter stack trace line such as
- * `#0      main (file:///work/test/a_test.dart:12:5)`. The text between the frame number and the location is
- * matched once, and the opening parenthesis in front of the path is then found from the right, skipping the ones
- * that start a package location.
- * @param line - A single line of the stack trace.
- * @returns The file path and the line number text, or undefined when the line is not a project frame.
- * @example
- * const match = matchFlutterFrame('#0 main (file:///work/test/a_test.dart:12:5)');
- */
-export function matchFlutterFrame(
-  line: string,
-): [path: string, line: string] | undefined {
-  const match = FLUTTER_FRAME_PATTERN.exec(line);
-  if (match === null) {
-    return undefined;
-  }
-  const [, head, middle, lineString] = match;
-  const open =
-    Array.from(middle.matchAll(/\(/gu), (opening) => opening.index).findLast(
-      (index) => !line.startsWith('package:', head.length + index + 1),
-    ) ?? -1;
-  return open === -1 ? undefined : [middle.slice(open + 1), lineString];
-}
 
 class TestRun {
   constructor(
@@ -314,29 +275,22 @@ export class DartJsonParser implements TestParser {
     const details = [print, stackTrace]
       .filter((text) => text !== '')
       .join('\n');
-    const src = this.exceptionThrowSource(details, trackedFiles);
     const message = this.getErrorMessage(test.error.error, print);
-    const testStartPath =
-      src === undefined
-        ? this.getRelativePath(testSuite.suite.path)
-        : undefined;
+    // A test declared through a helper of another package, such as `testWidgets`, has that package in `url`
+    // and the test file in `root_url`.
+    const { root_url, root_line, url, line } = test.testStart.test;
+    const own = url?.startsWith('package:') ? undefined : url;
+    const declared = reportedLocation(
+      root_url || own,
+      root_url ? root_line : line,
+      trackedFiles,
+    );
     const location =
-      src ??
-      (testStartPath !== undefined && trackedFiles.includes(testStartPath)
-        ? {
-            path: testStartPath,
-            line:
-              test.testStart.test.root_line ??
-              test.testStart.test.line ??
-              undefined,
-          }
-        : undefined);
-    const path = location?.path;
-    const line = location?.line;
+      declared ??
+      reportedLocation(testSuite.suite.path, undefined, trackedFiles);
 
     return {
-      path,
-      line,
+      ...location,
       message,
       details,
     };
@@ -353,53 +307,6 @@ export class DartJsonParser implements TestParser {
     }
 
     return message || print;
-  }
-
-  private exceptionThrowSource(
-    ex: string,
-    trackedFiles: string[],
-  ): { path: string; line: number } | undefined {
-    const lines = ex.split(/\r?\n/gu);
-
-    // Try both Dart and Flutter stack trace patterns.
-    const matchers = [matchDartFrame, matchFlutterFrame];
-
-    // eslint-disable-next-line functional/no-loop-statements -- the matchers are tried in order and the first one that finds a frame wins
-    for (const matcher of matchers) {
-      const found = this.findTrackedFrame(lines, matcher, trackedFiles);
-      if (found) {
-        return found;
-      }
-    }
-    return undefined;
-  }
-
-  /**
-   * Finds the first stack trace line that matches a pattern and points to a tracked file.
-   * @param lines - The lines of the stack trace.
-   * @param matcher - The function that extracts the file path and the line number from a line.
-   * @param trackedFiles - The files tracked by Git.
-   * @returns The relative path and line of the frame, or undefined when none matches.
-   * @example
-   * const frame = this.findTrackedFrame(lines, matchDartFrame, trackedFiles);
-   */
-  private findTrackedFrame(
-    lines: string[],
-    matcher: (line: string) => [path: string, line: string] | undefined,
-    trackedFiles: string[],
-  ): { path: string; line: number } | undefined {
-    // eslint-disable-next-line functional/no-loop-statements -- the lines are scanned in order and the first tracked frame wins, so later lines are never evaluated
-    for (const text of lines) {
-      const match = matcher(text);
-      if (match !== undefined) {
-        const [pathString, lineString] = match;
-        const path = normalizeFilePath(this.getRelativePath(pathString));
-        if (trackedFiles.includes(path)) {
-          return { path, line: Number.parseInt(lineString, 10) };
-        }
-      }
-    }
-    return undefined;
   }
 
   private getRelativePath(path: string): string {

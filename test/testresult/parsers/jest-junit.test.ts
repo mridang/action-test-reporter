@@ -540,4 +540,34 @@ describe('jest-junit tests', () => {
       message: 'boom',
     });
   });
+
+  test.each([
+    ['a file, as jest-junit writes it', 'file="test.js"', 'test.js', null],
+    [
+      'a file and line, as pytest writes them',
+      'file="test.js" line="7"',
+      'test.js',
+      7,
+    ],
+    ['an untracked file', 'file="gone.js" line="7"', null, null],
+    ['no file, only a trace', '', null, null],
+  ])(
+    'places a failure that names %s',
+    async (_case, attributes, tracked, expected) => {
+      const parser = new JestJunitParser({
+        parseErrors: true,
+        trackedFiles: ['test.js'],
+      });
+      const report = await parser.parse(
+        'r.xml',
+        `<testsuites><testsuite name="S"><testcase classname="C" name="t" ${attributes}><failure>at run (${process.cwd()}/test.js:3:5)</failure></testcase></testsuite></testsuites>`,
+      );
+      const error = report.suites[0]?.groups[0]?.tests[0]?.error;
+
+      expect([error?.path ?? null, error?.line ?? null]).toEqual([
+        tracked,
+        expected,
+      ]);
+    },
+  );
 });

@@ -5,8 +5,7 @@
 import { parseStringPromise } from 'xml2js';
 import { isRecord } from '../../../record-guard.js';
 
-import { getExceptionSource } from '../../utils/node-utilities.js';
-import { getBasePath, normalizeFilePath } from '../../utils/path-utilities.js';
+import { reportedLocation } from '../../utils/path-utilities.js';
 
 import {
   TestCaseResult,
@@ -36,8 +35,6 @@ function isJunitReport(value: unknown): value is JunitReport {
  * Parser for JUnit XML reports emitted by Jest with the jest-junit reporter.
  */
 export class JestJunitParser implements TestParser {
-  assumedWorkDir: string | undefined;
-
   constructor(readonly options: ParseOptions) {}
 
   async parse(path: string, content: string): Promise<TestRunResult> {
@@ -158,35 +155,19 @@ export class JestJunitParser implements TestParser {
     const details = typeof failure === 'string' ? failure : (failure._ ?? '');
     const message =
       typeof failure === 'string' ? undefined : failure.$?.message;
-    const src = getExceptionSource(details, this.options.trackedFiles, (file) =>
-      this.getRelativePath(file),
+    // jest-junit writes `file` when `addFileAttribute` is on. Other JUnit reports read here may add `line`.
+    const location = reportedLocation(
+      tc.$.file,
+      tc.$.line,
+      this.options.trackedFiles,
     );
-    const path = src?.path;
-    const line = src?.line;
 
     return {
-      path,
-      line,
+      ...location,
       details,
       // The text of the element is the better summary, so the message is kept only without it.
       ...(details === '' && message !== undefined ? { message } : {}),
     };
-  }
-
-  private getRelativePath(path: string): string {
-    const normalized = normalizeFilePath(path);
-    const workDir = this.getWorkDir(normalized);
-    return workDir !== undefined && normalized.startsWith(workDir)
-      ? normalized.slice(workDir.length)
-      : normalized;
-  }
-
-  private getWorkDir(path: string): string | undefined {
-    return (
-      this.options.workDir ??
-      this.assumedWorkDir ??
-      (this.assumedWorkDir = getBasePath(path, this.options.trackedFiles))
-    );
   }
 
   private escapeCharacters(s: string): string {

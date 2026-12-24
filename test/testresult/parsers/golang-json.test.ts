@@ -40,4 +40,23 @@ describe('golang-json tests', () => {
     await mkdir(path.dirname(outputPath), { recursive: true });
     await writeFile(outputPath, report);
   });
+
+  test('takes no file or line from the output of a test', async () => {
+    const parser = new GolangJsonParser({
+      parseErrors: true,
+      trackedFiles: ['a_test.go'],
+    });
+    const events = [
+      { Action: 'output', Output: '=== RUN TestA\n' },
+      { Action: 'output', Output: 'a_test.go:3: boom\n' },
+      { Action: 'output', Output: '--- FAIL: TestA\n' },
+      { Action: 'fail', Elapsed: 0 },
+    ].map((event) => JSON.stringify({ Package: 'p', Test: 'TestA', ...event }));
+    const report = await parser.parse('r.json', events.join('\n'));
+
+    expect(report.suites[0].groups[0].tests[0].error).toStrictEqual({
+      message: 'a_test.go:3: boom\n',
+      details: 'a_test.go:3: boom\n',
+    });
+  });
 });

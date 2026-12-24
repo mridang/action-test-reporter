@@ -24,9 +24,7 @@ TestRunResult {
             TestCaseResult {
               "error": {
                 "details": "",
-                "line": undefined,
                 "message": "failed",
-                "path": undefined,
               },
               "name": "test_always_fail",
               "result": "failed",

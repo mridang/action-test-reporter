@@ -5,9 +5,6 @@
 import { parseStringPromise } from 'xml2js';
 import { isRecord } from '../../../record-guard.js';
 
-import { getExceptionSource } from '../../utils/node-utilities.js';
-import { getBasePath, normalizeFilePath } from '../../utils/path-utilities.js';
-
 import {
   TestRunResult,
   TestSuiteResult,
@@ -33,8 +30,6 @@ function isNunitReport(value: unknown): value is NunitReport {
  * Parser for NUnit XML reports produced by .NET test runners.
  */
 export class DotnetNunitParser implements TestParser {
-  assumedWorkDir: string | undefined;
-
   constructor(readonly options: ParseOptions) {}
 
   async parse(path: string, content: string): Promise<TestRunResult> {
@@ -141,20 +136,7 @@ export class DotnetNunitParser implements TestParser {
     }
 
     const details = tc.failure[0];
-    const src =
-      details['stack-trace'] !== undefined && details['stack-trace'].length > 0
-        ? getExceptionSource(
-            details['stack-trace'][0],
-            this.options.trackedFiles,
-            (file) => this.getRelativePath(file),
-          )
-        : undefined;
-    const path = src?.path;
-    const line = src?.line;
-
     return {
-      path,
-      line,
       message:
         details.message && details.message.length > 0 ? details.message[0] : '',
       details:
@@ -162,21 +144,5 @@ export class DotnetNunitParser implements TestParser {
           ? details['stack-trace'][0]
           : '',
     };
-  }
-
-  private getRelativePath(path: string): string {
-    const normalized = normalizeFilePath(path);
-    const workDir = this.getWorkDir(normalized);
-    return workDir !== undefined && normalized.startsWith(workDir)
-      ? normalized.slice(workDir.length)
-      : normalized;
-  }
-
-  private getWorkDir(path: string): string | undefined {
-    return (
-      this.options.workDir ??
-      this.assumedWorkDir ??
-      (this.assumedWorkDir = getBasePath(path, this.options.trackedFiles))
-    );
   }
 }

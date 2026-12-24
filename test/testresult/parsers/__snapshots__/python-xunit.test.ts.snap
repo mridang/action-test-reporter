@@ -47,9 +47,7 @@ TestRunResult {
 
         tests/test_lib.py:25: AssertionError
       ",
-                "line": undefined,
                 "message": "assert False",
-                "path": undefined,
               },
               "name": "test_always_fail",
               "result": "failed",
@@ -69,9 +67,7 @@ TestRunResult {
 
         tests/test_lib.py:32: Exception
       ",
-                "line": undefined,
                 "message": "Exception: error",
-                "path": undefined,
               },
               "name": "test_error",
               "result": "failed",

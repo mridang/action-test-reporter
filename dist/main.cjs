@@ -11,7 +11,6 @@ var events$1 = require('events');
 require('child_process');
 require('assert');
 require('timers');
-var promises$4 = require('node:fs/promises');
 var path$2 = require('node:path');
 var util$f = require('node:util');
 var stream$9 = require('stream');
@@ -26,6 +25,7 @@ var buffer = require('node:buffer');
 var node_crypto = require('node:crypto');
 var fs$5 = require('node:fs');
 var fs$6 = require('fs/promises');
+var promises$4 = require('node:fs/promises');
 
 function _interopNamespaceDefault(e) {
     var n = Object.create(null);
@@ -29880,6 +29880,7 @@ function endGroup() {
 /**
  * @file Provides helpers that normalise file paths so they match Git-relative paths.
  */
+const CURRENT_DIRECTORY = /^\.\//u;
 /**
  * Normalises a directory path and optionally makes sure it ends with a slash.
  * @param path - The directory path to normalise.
@@ -29930,197 +29931,54 @@ function getBasePath(path, trackedFiles) {
     }
     return path.slice(0, path.length - max.length);
 }
-
 /**
- * @file Puts a GitHub annotation on the source line of every failed test.
- */
-/** What separates the words of a trace line. */
-const DELIMITERS = /[\s()"'[\]]+/u;
-const LEADING_LINE = /^\d+/u;
-const CURRENT_DIRECTORY = /^\.\//u;
-/** `File "path/file.py", line 12`, as written by Python. */
-const PYTHON_FRAME = /File "([^"]+)", line (\d+)/gu;
-const LINE_BREAK = /\r?\n/u;
-const MESSAGE_LINES = 20;
-/** Frames in installed dependencies are never the line of a test. */
-const DEPENDENCY = /(?:^|\/)(?:node_modules|vendor|site-packages)\//u;
-const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|cs|dart|ex|exs|go|java|kt|php|py|rb|rs|scala|swift)$/u;
-/** Separates the parts of a class name: `a.b.C`, `a::b` or `A\\B`. */
-const CLASS_SEPARATOR = /\.|::|\\|\//u;
-const TEST_SUFFIX = /(?:_test|_spec|\.test|\.spec)$/u;
-const IDENTIFIER = /^\w+$/u;
-/** Where a test name ends and its arguments, case or subtest begin. */
-const NAME_END = /[([/]/u;
-const SPECIAL = /[.*+?^${}()|[\]\\]/gu;
-/**
- * Finds the tracked file a stack frame names. A frame that holds only a file name is accepted when one
- * tracked file has that name, or when the suite name (a Go package) ends with its directory.
- * @param frame - The path written in the frame.
- * @param suite - The name of the test suite.
+ * Matches the file a report names to one tracked file. The report may give it as it is tracked, as an
+ * absolute path, as a `file:` URL or relative to a subdirectory.
+ * @param reported - The file field of the report.
  * @param trackedFiles - The files tracked by Git.
  * @returns The tracked file, or undefined when none or more than one matches.
  * @example
- * const file = findTrackedFile('a_test.go', 'example.com/m/pkg', ['pkg/a_test.go']);
+ * const file = findTrackedFile('/work/app/test/a_test.rb', ['test/a_test.rb']);
  */
-function findTrackedFile(frame, suite, trackedFiles) {
-    const wanted = normalizeFilePath(frame).replace(CURRENT_DIRECTORY, '');
-    if (DEPENDENCY.test(wanted)) {
+function findTrackedFile(reported, trackedFiles) {
+    const file = normalizeFilePath(reported.startsWith('file://')
+        ? decodeURIComponent(reported.slice('file://'.length))
+        : reported).replace(CURRENT_DIRECTORY, '');
+    const contained = trackedFiles
+        .filter((tracked) => file === tracked || file.endsWith(`/${tracked}`))
+        .toSorted((a, b) => b.length - a.length);
+    if (contained.length > 0) {
+        return contained[0];
+    }
+    const below = trackedFiles.filter((tracked) => tracked.endsWith(`/${file}`));
+    return below.length === 1 ? below[0] : undefined;
+}
+/**
+ * Reads the location that the file and line fields of a report give. A line that is not a positive whole
+ * number is left out.
+ * @param file - The file field of the report.
+ * @param line - The line field of the report.
+ * @param trackedFiles - The files tracked by Git.
+ * @returns The tracked file with its line, or undefined when the report names no tracked file.
+ * @example
+ * const location = reportedLocation('a_test.py', '7', ['tests/a_test.py']);
+ */
+function reportedLocation(file, line, trackedFiles) {
+    const tracked = file ? findTrackedFile(file, trackedFiles) : undefined;
+    if (tracked === undefined) {
         return undefined;
     }
-    const full = trackedFiles.find((file) => wanted === file || wanted.endsWith(`/${file}`));
-    if (full !== undefined || wanted.includes('/')) {
-        return full;
-    }
-    const named = trackedFiles.filter((file) => path$2.basename(file) === wanted);
-    const inSuite = named.filter((file) => suite.endsWith(`/${path$2.dirname(file)}`));
-    const candidates = inSuite.length > 0 ? inSuite : named;
-    return candidates.length === 1 ? candidates[0] : undefined;
+    const number = Number(line);
+    return Number.isInteger(number) && number > 0
+        ? { path: tracked, line: number }
+        : { path: tracked };
 }
+
 /**
- * Reads the places a trace line names, written as `path:12` by most runtimes and as `File "path", line 12`
- * by Python.
- * @param text - One line of a trace.
- * @returns The path and line of each place.
- * @example
- * const frames = framesOf('at run (src/a.ts:3:5)');
+ * @file Puts a GitHub annotation on every failed test, on the file and line the report names.
  */
-function framesOf(text) {
-    const python = Array.from(text.matchAll(PYTHON_FRAME), (match) => ({
-        path: match[1],
-        line: Number(match[2]),
-    }));
-    const colon = text.split(DELIMITERS).flatMap((word) => {
-        const parts = word.split(':');
-        return parts.slice(1).flatMap((next, index) => {
-            const line = LEADING_LINE.exec(next)?.[0];
-            return line === undefined
-                ? []
-                : [{ path: parts[index], line: Number(line) }];
-        });
-    });
-    return [...python, ...colon];
-}
-/**
- * Lists what a test may be called in its source file: the reported name, the name without its arguments or
- * subtest, then the name with leading words dropped, for reports that put the group name in front.
- * @param name - The reported name of the test.
- * @returns The names to look for, the most exact first.
- * @example
- * const names = declaredNames('adds()');
- */
-function declaredNames(name) {
-    // Cuts the arguments of `name(x:)`, the case of `name[1]` and a subtest.
-    const bare = name.split(NAME_END, 1)[0].trim();
-    const words = name.split(' ');
-    const suffixes = words
-        .slice(1)
-        .map((_word, index) => words.slice(index + 1).join(' '));
-    return [...new Set([name, bare, ...suffixes])].filter(Boolean);
-}
-/**
- * Finds the first line of a file that declares a test.
- * @param text - The content of the file.
- * @param names - The names to look for, the most exact first.
- * @returns The line number, or undefined when no name is declared.
- * @example
- * const line = findDeclaration("test('adds', run)", ['adds']);
- */
-function findDeclaration(text, names) {
-    const lines = text.split(LINE_BREAK);
-    return names
-        .map((name) => {
-        const literal = name.replaceAll(SPECIAL, String.raw `\$&`);
-        const quoted = `['"\`]${literal}['"\`]`;
-        const pattern = new RegExp(IDENTIFIER.test(name)
-            ? String.raw `${quoted}|\b${literal}\s*\(`
-            : quoted, 'u');
-        return lines.findIndex((line) => pattern.test(line)) + 1;
-    })
-        .find((line) => line > 0);
-}
-/**
- * Keeps the files that share the most leading directories with the report, so that the right package of a
- * repository with several packages wins.
- * @param files - The candidate files.
- * @param report - The path of the result file.
- * @returns The nearest candidates.
- * @example
- * const nearest = nearestTo(['a/t.py', 'b/t.py'], 'a/junit.xml');
- */
-function nearestTo(files, report) {
-    const home = normalizeFilePath(report).split('/');
-    const shared = (file) => {
-        const parts = file.split('/');
-        const first = parts.findIndex((part, index) => part !== home[index]);
-        return first === -1 ? parts.length : first;
-    };
-    const best = Math.max(0, ...files.map((file) => shared(file)));
-    return files.filter((file) => shared(file) === best);
-}
-/**
- * Finds where a test is declared, for reports that name no file, such as Swift and Dart. The class name
- * narrows the files first. A test found in more than one file is not located.
- * @param failure - The failed test.
- * @param trackedFiles - The files tracked by Git.
- * @returns The file and line of the declaration, or undefined.
- * @example
- * const location = await findTest(failure, ['test/a_test.dart']);
- */
-async function findTest(failure, trackedFiles) {
-    const sources = trackedFiles.filter((file) => SOURCE_FILE.test(file) && !DEPENDENCY.test(file));
-    const parts = (failure.group || failure.suite)
-        .split(CLASS_SEPARATOR)
-        .filter(Boolean);
-    const named = sources.filter((file) => {
-        const stem = file.slice(0, -path$2.extname(file).length);
-        return [stem, stem.replace(TEST_SUFFIX, '')].some((candidate) => `/${candidate}`.endsWith(`/${parts.join('/')}`));
-    });
-    const sameName = sources.filter((file) => path$2.basename(file, path$2.extname(file)) === parts.at(-1));
-    const inModule = sources.filter((file) => path$2.dirname(file).split('/').includes(parts[0]));
-    const names = declaredNames(failure.name);
-    // eslint-disable-next-line functional/no-loop-statements -- the tiers are tried in order and stop at the first hit
-    for (const tier of [named, sameName, inModule, sources]) {
-        const matches = await Promise.all(tier.map(async (file) => {
-            const text = await promises$4.readFile(file, 'utf8').catch(() => '');
-            const line = findDeclaration(text, names);
-            return line === undefined ? [] : [{ path: file, line }];
-        }));
-        const found = matches.flat();
-        const nearest = nearestTo(found.map((location) => location.path), failure.report);
-        if (nearest.length === 1) {
-            return found.find((location) => location.path === nearest[0]);
-        }
-    }
-    // The class names one file, but the test is not spelled out in it.
-    const only = nearestTo(named, failure.report);
-    return only.length === 1 ? { path: only[0], line: 1 } : undefined;
-}
-/**
- * Finds the source line of a failure: what the parser found, else the first frame of the trace that names a
- * tracked file, else the declaration of the test.
- * @param failure - The failed test.
- * @param trackedFiles - The files tracked by Git.
- * @returns The location relative to the working directory, or undefined when none is certain.
- * @example
- * const location = await locateFailure(failure, ['src/a.ts']);
- */
-async function locateFailure(failure, trackedFiles) {
-    const { path: file, line, details } = failure.error;
-    if (file !== undefined && line !== undefined) {
-        return { path: file, line };
-    }
-    const framed = details
-        .split(LINE_BREAK)
-        .flatMap((text) => framesOf(text))
-        .map((frame) => {
-        const found = findTrackedFile(frame.path, failure.suite, trackedFiles);
-        return found === undefined
-            ? undefined
-            : { path: found, line: frame.line };
-    })
-        .find((location) => location !== undefined);
-    return framed ?? findTest(failure, trackedFiles);
-}
+const LINE_BREAK = /\r?\n/u;
+const MESSAGE_LINES = 20;
 /**
  * Lists the failed tests of the parsed reports.
  * @param results - The parsed reports.
@@ -30169,32 +30027,31 @@ function describeFailure(failure, where) {
     };
 }
 /**
- * Emits one error annotation for each failed test. A test whose source cannot be found is still reported,
- * without a file and with the name of the result file.
+ * Emits one error annotation for each failed test, on the file and line the report names, or at line 1 when it
+ * names no line. A test with no named file is still reported, with the name of the result file.
  * @param results - The parsed reports.
- * @param trackedFiles - The files tracked by Git, relative to the working directory.
  * @param limit - The most annotations to emit.
  * @param workspace - The repository root, which annotation paths are relative to.
  * @returns The number of annotations emitted.
  * @example
- * await annotateFailures(results, trackedFiles, 10, process.env.GITHUB_WORKSPACE);
+ * annotateFailures(results, 10, process.env.GITHUB_WORKSPACE);
  */
-async function annotateFailures(results, trackedFiles, limit, workspace = process.cwd()) {
+function annotateFailures(results, limit, workspace = process.cwd()) {
     const relative = (file) => normalizeFilePath(path$2.relative(workspace, path$2.resolve(file)));
     const failures = listFailures(results).slice(0, limit);
-    const locations = await Promise.all(failures.map(async (failure) => locateFailure(failure, trackedFiles)));
     // eslint-disable-next-line functional/no-loop-statements -- each annotation is a write to the job log
-    for (const [index, failure] of failures.entries()) {
-        const location = locations[index];
-        if (location === undefined) {
-            info(`No source line found for '${failure.name}'`);
+    for (const failure of failures) {
+        // A report that names a file and no line is annotated at the top of the file.
+        const { path: named, line = 1 } = failure.error;
+        if (named === undefined) {
+            info(`No source file found for '${failure.name}'`);
             const { title, message } = describeFailure(failure, `Source file not found. Result file: ${relative(failure.report)}`);
             error$2(message, { title });
         }
         else {
-            const file = relative(location.path);
-            const { title, message } = describeFailure(failure, `${file}:${location.line}`);
-            error$2(message, { title, file, startLine: location.line });
+            const file = relative(named);
+            const { title, message } = describeFailure(failure, `${file}:${line}`);
+            error$2(message, { title, file, startLine: line });
         }
     }
     return failures.length;
@@ -167038,64 +166895,9 @@ class LocalFileProvider {
 }
 
 /**
- * @file Provides helpers that read exception details and locale settings from Node-based results.
+ * @file Holds the locale settings of Node-based results.
  */
-const LINE_BREAK_PATTERN$1 = /\r?\n/u;
-const STACK_FRAME_PATTERN = /^[^(]*\((.*):(\d+):\d+\)$/u;
 const DEFAULT_LOCALE = 'en-US';
-/**
- * Finds the first stack trace frame that points to a tracked project file, skipping Node internals and dependencies.
- * @param stackTrace - The stack trace text of the exception.
- * @param trackedFiles - The files tracked by Git, used to choose a frame.
- * @param getRelativePath - Converts a frame path into a path relative to the repository.
- * @returns The relative path and line of the frame, or undefined when none matches.
- * @example
- * const source = getExceptionSource(error.stack ?? '', files, (p) => p);
- */
-function getExceptionSource(stackTrace, trackedFiles, getRelativePath) {
-    const lines = stackTrace.split(LINE_BREAK_PATTERN$1);
-    return lines
-        .map((line) => getTrackedFrame(line, trackedFiles, getRelativePath))
-        .find((frame) => frame !== undefined);
-}
-/**
- * Extracts the file path and line number from the parenthesized location at the end of a stack trace line.
- * The pattern is anchored at the start and skips to the first opening parenthesis with a negated class, so the
- * scan stays linear on long lines.
- * @param text - A single line of the stack trace.
- * @returns The file path and the line number text, or undefined when the line has no location.
- * @example
- * const match = matchStackFrame('at run (/work/src/index.ts:10:5)');
- */
-function matchStackFrame(text) {
-    const match = STACK_FRAME_PATTERN.exec(text);
-    return match === null ? undefined : [match[1], match[2]];
-}
-/**
- * Parses one stack trace line and returns it when it points to a tracked project file.
- * @param text - A single line of the stack trace.
- * @param trackedFiles - The files tracked by Git.
- * @param getRelativePath - Converts a frame path into a path relative to the repository.
- * @returns The relative path and line of the frame, or undefined when the line does not match.
- * @example
- * const frame = getTrackedFrame('at run (/work/src/index.ts:10:5)', files, (p) => p);
- */
-function getTrackedFrame(text, trackedFiles, getRelativePath) {
-    const match = matchStackFrame(text);
-    if (match === undefined) {
-        return undefined;
-    }
-    const [fileString, lineString] = match;
-    const filePath = normalizeFilePath(fileString);
-    if (filePath.startsWith('internal/') || filePath.includes('/node_modules/')) {
-        return undefined;
-    }
-    const path = getRelativePath(filePath);
-    if (!path || !trackedFiles.includes(path)) {
-        return undefined;
-    }
-    return { path, line: Number.parseInt(lineString, 10) };
-}
 
 /**
  * @file Defines the in-memory model of test runs, suites, groups and cases.
@@ -167322,46 +167124,12 @@ function isMessageEvent(event) {
 function isReportEvent(value) {
     return isRecord(value) && typeof value.type === 'string';
 }
-const DART_FRAME_PATTERN = /^(?!package:)(.*)\s(\d+):\d+\s/u;
-const FLUTTER_FRAME_PATTERN = /^(#\d+\s)(.*):(\d+):\d+\)$/u;
 const USELESS_MESSAGE_PATTERN = /^Test failed\. See exception logs above\.\nThe test description was:/mu;
 /**
  * Captures the exception text of a Flutter test print. A single whitespace character separates the text from its
  * surroundings in the pattern, which keeps the scan linear, so callers trim the leading whitespace of the capture.
  */
 const FLUTTER_EXCEPTION_PRINT = /^══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞═+\s(.*)\sWhen the exception was thrown, this was the stack:/msu;
-/**
- * Extracts the file path and line number from a Dart stack trace line such as
- * `lib/main.dart 12:5  main`. A single whitespace character must precede the line number, because the greedy
- * path group already absorbs any further whitespace and the scan then stays linear.
- * @param line - A single line of the stack trace.
- * @returns The file path and the line number text, or undefined when the line is not a project frame.
- * @example
- * const match = matchDartFrame('test/a_test.dart 12:5  main');
- */
-function matchDartFrame(line) {
-    const match = DART_FRAME_PATTERN.exec(line);
-    return match === null ? undefined : [match[1], match[2]];
-}
-/**
- * Extracts the file path and line number from a Flutter stack trace line such as
- * `#0      main (file:///work/test/a_test.dart:12:5)`. The text between the frame number and the location is
- * matched once, and the opening parenthesis in front of the path is then found from the right, skipping the ones
- * that start a package location.
- * @param line - A single line of the stack trace.
- * @returns The file path and the line number text, or undefined when the line is not a project frame.
- * @example
- * const match = matchFlutterFrame('#0 main (file:///work/test/a_test.dart:12:5)');
- */
-function matchFlutterFrame(line) {
-    const match = FLUTTER_FRAME_PATTERN.exec(line);
-    if (match === null) {
-        return undefined;
-    }
-    const [, head, middle, lineString] = match;
-    const open = Array.from(middle.matchAll(/\(/gu), (opening) => opening.index).findLast((index) => !line.startsWith('package:', head.length + index + 1)) ?? -1;
-    return open === -1 ? undefined : [middle.slice(open + 1), lineString];
-}
 class TestRun {
     path;
     suites;
@@ -167519,25 +167287,16 @@ class DartJsonParser {
         const details = [print, stackTrace]
             .filter((text) => text !== '')
             .join('\n');
-        const src = this.exceptionThrowSource(details, trackedFiles);
         const message = this.getErrorMessage(test.error.error, print);
-        const testStartPath = src === undefined
-            ? this.getRelativePath(testSuite.suite.path)
-            : undefined;
-        const location = src ??
-            (testStartPath !== undefined && trackedFiles.includes(testStartPath)
-                ? {
-                    path: testStartPath,
-                    line: test.testStart.test.root_line ??
-                        test.testStart.test.line ??
-                        undefined,
-                }
-                : undefined);
-        const path = location?.path;
-        const line = location?.line;
+        // A test declared through a helper of another package, such as `testWidgets`, has that package in `url`
+        // and the test file in `root_url`.
+        const { root_url, root_line, url, line } = test.testStart.test;
+        const own = url?.startsWith('package:') ? undefined : url;
+        const declared = reportedLocation(root_url || own, root_url ? root_line : line, trackedFiles);
+        const location = declared ??
+            reportedLocation(testSuite.suite.path, undefined, trackedFiles);
         return {
-            path,
-            line,
+            ...location,
             message,
             details,
         };
@@ -167552,42 +167311,6 @@ class DartJsonParser {
             }
         }
         return message || print;
-    }
-    exceptionThrowSource(ex, trackedFiles) {
-        const lines = ex.split(/\r?\n/gu);
-        // Try both Dart and Flutter stack trace patterns.
-        const matchers = [matchDartFrame, matchFlutterFrame];
-        // eslint-disable-next-line functional/no-loop-statements -- the matchers are tried in order and the first one that finds a frame wins
-        for (const matcher of matchers) {
-            const found = this.findTrackedFrame(lines, matcher, trackedFiles);
-            if (found) {
-                return found;
-            }
-        }
-        return undefined;
-    }
-    /**
-     * Finds the first stack trace line that matches a pattern and points to a tracked file.
-     * @param lines - The lines of the stack trace.
-     * @param matcher - The function that extracts the file path and the line number from a line.
-     * @param trackedFiles - The files tracked by Git.
-     * @returns The relative path and line of the frame, or undefined when none matches.
-     * @example
-     * const frame = this.findTrackedFrame(lines, matchDartFrame, trackedFiles);
-     */
-    findTrackedFrame(lines, matcher, trackedFiles) {
-        // eslint-disable-next-line functional/no-loop-statements -- the lines are scanned in order and the first tracked frame wins, so later lines are never evaluated
-        for (const text of lines) {
-            const match = matcher(text);
-            if (match !== undefined) {
-                const [pathString, lineString] = match;
-                const path = normalizeFilePath(this.getRelativePath(pathString));
-                if (trackedFiles.includes(path)) {
-                    return { path, line: Number.parseInt(lineString, 10) };
-                }
-            }
-        }
-        return undefined;
     }
     getRelativePath(path) {
         const prefix = 'file://';
@@ -174678,7 +174401,6 @@ function isNunitReport(value) {
  */
 class DotnetNunitParser {
     options;
-    assumedWorkDir;
     constructor(options) {
         this.options = options;
     }
@@ -174747,31 +174469,12 @@ class DotnetNunitParser {
             return undefined;
         }
         const details = tc.failure[0];
-        const src = details['stack-trace'] !== undefined && details['stack-trace'].length > 0
-            ? getExceptionSource(details['stack-trace'][0], this.options.trackedFiles, (file) => this.getRelativePath(file))
-            : undefined;
-        const path = src?.path;
-        const line = src?.line;
         return {
-            path,
-            line,
             message: details.message && details.message.length > 0 ? details.message[0] : '',
             details: details['stack-trace'] && details['stack-trace'].length > 0
                 ? details['stack-trace'][0]
                 : '',
         };
-    }
-    getRelativePath(path) {
-        const normalized = normalizeFilePath(path);
-        const workDir = this.getWorkDir(normalized);
-        return workDir !== undefined && normalized.startsWith(workDir)
-            ? normalized.slice(workDir.length)
-            : normalized;
-    }
-    getWorkDir(path) {
-        return (this.options.workDir ??
-            this.assumedWorkDir ??
-            (this.assumedWorkDir = getBasePath(path, this.options.trackedFiles)));
     }
 }
 
@@ -174831,12 +174534,6 @@ function getFirstNonEmptyLine(stackTrace) {
 /**
  * @file Parses Visual Studio TRX test results from .NET test runs.
  */
-const DOTNET_EXCEPTION_LOCATION = / in (.+):line (\d+)$/u;
-/**
- * Matches a line break together with the carriage returns in front of it. The lookbehind makes the match start at
- * the first carriage return of a run, so a long run of carriage returns without a line feed is scanned only once.
- */
-const STACK_TRACE_LINE_BREAK = /(?<!\r)\r*\n/u;
 class TestClass {
     name;
     tests;
@@ -174888,7 +174585,6 @@ function isTrxReport(value) {
  */
 class DotnetTrxParser {
     options;
-    assumedWorkDir;
     constructor(options) {
         this.options = options;
     }
@@ -174981,39 +174677,10 @@ class DotnetTrxParser {
         }
         const stackTrace = test.error.StackTrace[0];
         const message = `${test.error.Message[0]}\n${stackTrace}`;
-        const src = this.exceptionThrowSource(stackTrace);
-        const path = src?.path;
-        const line = src?.line;
         return {
-            path,
-            line,
             message,
             details: message,
         };
-    }
-    exceptionThrowSource(stackTrace) {
-        const lines = stackTrace.split(STACK_TRACE_LINE_BREAK);
-        const re = DOTNET_EXCEPTION_LOCATION;
-        const { trackedFiles } = this.options;
-        // eslint-disable-next-line functional/no-loop-statements -- the lines are scanned in order and the first tracked frame wins, so later lines are never evaluated
-        for (const text of lines) {
-            const match = re.exec(text);
-            if (match !== null) {
-                const [, fileString, lineString] = match;
-                const filePath = normalizeFilePath(fileString);
-                const workDir = this.getWorkDir(filePath);
-                const file = workDir ? filePath.slice(workDir.length) : undefined;
-                if (file !== undefined && trackedFiles.includes(file)) {
-                    return { path: file, line: Number.parseInt(lineString, 10) };
-                }
-            }
-        }
-        return undefined;
-    }
-    getWorkDir(path) {
-        return (this.options.workDir ??
-            this.assumedWorkDir ??
-            (this.assumedWorkDir = getBasePath(path, this.options.trackedFiles)));
     }
 }
 
@@ -175110,60 +174777,9 @@ class GolangJsonParser {
     }
 }
 
-const LEADING_NON_WHITESPACE = /^\S*/u;
-const re = /^\s*at (.*)\(([^(]*):(\d+)\)$/u;
-/**
- * Splits the text between the word at and the location into the optional class loader and module prefix and the
- * trace path. The prefix is the longest run of non-whitespace characters from the start that ends with a slash and
- * holds another slash after its first character.
- * @param text - The text between the word at and the opening parenthesis of the location.
- * @returns The prefix, which is undefined when absent, and the rest of the text.
- * @example
- * const [prefix, tracePath] = splitClassLoaderPrefix('app//com.example.App.run');
- */
-function splitClassLoaderPrefix(text) {
-    const runLength = LEADING_NON_WHITESPACE.exec(text)?.[0].length ?? 0;
-    const firstSlash = text.indexOf('/', 1);
-    if (firstSlash === -1 || firstSlash >= runLength) {
-        return [undefined, text];
-    }
-    const lastSlash = text.lastIndexOf('/', runLength - 1);
-    return lastSlash > firstSlash
-        ? [text.slice(0, lastSlash + 1), text.slice(lastSlash + 1)]
-        : [undefined, text];
-}
-/**
- * Parses a single Java stack trace line into its class loader, module, file and line parts.
- * @param stackTraceLine - The stack trace line, such as the text after the word at.
- * @returns The parsed parts of the line, or undefined when the line is not a stack trace element.
- * @example
- * const element = parseStackTraceElement('at com.example.App.run(App.java:42)');
- */
-function parseStackTraceElement(stackTraceLine) {
-    const match = re.exec(stackTraceLine);
-    if (match !== null) {
-        const [, beforeLocation, fileName, lineString] = match;
-        const [maybeClassLoaderAndModuleNameAndVersion, tracePath] = splitClassLoaderPrefix(beforeLocation);
-        const loaderAndModule = maybeClassLoaderAndModuleNameAndVersion
-            ? maybeClassLoaderAndModuleNameAndVersion.split('/')
-            : [];
-        const loader = loaderAndModule[0];
-        const moduleNameAndVersion = loaderAndModule[1] || undefined;
-        return {
-            loader,
-            moduleNameAndVersion,
-            tracePath,
-            fileName,
-            lineStr: lineString,
-        };
-    }
-    return undefined;
-}
-
 /**
  * @file Parses JUnit XML test results produced by Java test runners.
  */
-const LINE_BREAK_PATTERN = /\r?\n/u;
 /**
  * Tells whether a parsed value has the root structure of a JUnit report with a testsuites root.
  * @param value - The parsed value.
@@ -175189,17 +174805,8 @@ function isSingleSuiteReport(value) {
  */
 class JavaJunitParser {
     options;
-    trackedFiles;
     constructor(options) {
         this.options = options;
-        this.trackedFiles = Object.fromEntries(options.trackedFiles.reduce((byName, filePath) => {
-            const fileName = path$2.basename(filePath);
-            // eslint-disable-next-line functional/immutable-data -- builds the lookup in a single pass; copying the map for every file would be quadratic
-            return byName.set(fileName, [
-                ...(byName.get(fileName) ?? []),
-                normalizeFilePath(filePath),
-            ]);
-        }, new Map()));
     }
     async parse(filePath, content) {
         const reportOrSuite = await this.getJunitReport(filePath, content);
@@ -175291,72 +174898,17 @@ class JavaJunitParser {
         }
         const failure = failures[0];
         const details = typeof failure === 'object' ? failure._ : failure;
-        // The report's own place wins. The trace is read only for reports that give none.
-        const src = this.reportedSource(tc) ??
-            (details ? this.exceptionThrowSource(details) : undefined);
-        const filePath = src?.filePath;
-        const line = src?.line;
+        // pytest and PHPUnit write these attributes on the test case.
+        const location = reportedLocation(tc.$.file, tc.$.line, this.options.trackedFiles);
         const failureType = typeof failure === 'object' ? failure.$.type : undefined;
         const failureMessage = typeof failure === 'object' ? failure.$.message : undefined;
         const message = [failureType, failureMessage].filter(Boolean).join(': ') || undefined;
         return {
-            path: filePath,
-            line,
+            ...location,
             // A `<failure message="..."/>` element has no body.
             details: details ?? '',
             message,
         };
-    }
-    /**
-     * The place the test case names in its `file` and `line` attributes, which pytest and PHPUnit write.
-     * The file must be one tracked file, given as it is, as an absolute path or relative to a subdirectory.
-     */
-    reportedSource(tc) {
-        const line = Number(tc.$.line);
-        if (tc.$.file === undefined || !Number.isInteger(line) || line < 1) {
-            return undefined;
-        }
-        const file = normalizeFilePath(tc.$.file);
-        const named = this.trackedFiles[path$2.basename(file)];
-        const exact = named?.find((tracked) => file === tracked || file.endsWith(`/${tracked}`));
-        const below = named?.filter((tracked) => tracked.endsWith(`/${file}`)) ?? [];
-        const filePath = exact ?? (below.length === 1 ? below[0] : undefined);
-        return filePath === undefined ? undefined : { filePath, line };
-    }
-    exceptionThrowSource(stackTrace) {
-        const lines = stackTrace.split(LINE_BREAK_PATTERN);
-        // eslint-disable-next-line functional/no-loop-statements -- the lines are scanned in order and the first tracked frame wins, so later lines are never evaluated
-        for (const text of lines) {
-            const stackTraceElement = parseStackTraceElement(text);
-            if (stackTraceElement) {
-                const { tracePath, fileName, lineStr } = stackTraceElement;
-                const filePath = this.getFilePath(tracePath, fileName);
-                if (filePath !== undefined) {
-                    return { filePath, line: Number.parseInt(lineStr, 10) };
-                }
-            }
-        }
-        return undefined;
-    }
-    getFilePath(tracePath, fileName) {
-        const files = this.trackedFiles[fileName];
-        if (files === undefined) {
-            return undefined;
-        }
-        const allParts = tracePath.split(/\./gu);
-        const packageIndex = allParts.findIndex((part) => part[0] <= 'Z');
-        const packageParts = packageIndex === -1 ? allParts : allParts.slice(0, packageIndex);
-        if (packageParts.length === 0) {
-            return undefined;
-        }
-        return files.find((filePath) => {
-            const directories = path$2.dirname(filePath).split(/\//gu);
-            if (packageParts.length > directories.length) {
-                return false;
-            }
-            const trailing = directories.slice(directories.length - packageParts.length);
-            return packageParts.every((part, index) => part === trailing[index]);
-        });
     }
 }
 
@@ -175380,7 +174932,6 @@ function isJunitReport(value) {
  */
 class JestJunitParser {
     options;
-    assumedWorkDir;
     constructor(options) {
         this.options = options;
     }
@@ -175471,28 +175022,14 @@ class JestJunitParser {
         // A `<failure message="..."/>` element has a message and no body.
         const details = typeof failure === 'string' ? failure : (failure._ ?? '');
         const message = typeof failure === 'string' ? undefined : failure.$?.message;
-        const src = getExceptionSource(details, this.options.trackedFiles, (file) => this.getRelativePath(file));
-        const path = src?.path;
-        const line = src?.line;
+        // jest-junit writes `file` when `addFileAttribute` is on. Other JUnit reports read here may add `line`.
+        const location = reportedLocation(tc.$.file, tc.$.line, this.options.trackedFiles);
         return {
-            path,
-            line,
+            ...location,
             details,
             // The text of the element is the better summary, so the message is kept only without it.
             ...(details === '' && message !== undefined ? { message } : {}),
         };
-    }
-    getRelativePath(path) {
-        const normalized = normalizeFilePath(path);
-        const workDir = this.getWorkDir(normalized);
-        return workDir !== undefined && normalized.startsWith(workDir)
-            ? normalized.slice(workDir.length)
-            : normalized;
-    }
-    getWorkDir(path) {
-        return (this.options.workDir ??
-            this.assumedWorkDir ??
-            (this.assumedWorkDir = getBasePath(path, this.options.trackedFiles)));
     }
     escapeCharacters(s) {
         return s.replaceAll(/([<>])/gu, String.raw `\$1`);
@@ -175585,12 +175122,9 @@ class MochaJsonParser {
         if (details === undefined) {
             return undefined;
         }
-        const src = getExceptionSource(details, this.options.trackedFiles, (file) => this.getRelativePath(file));
-        const path = src?.path;
-        const line = src?.line;
         return {
-            path,
-            line,
+            // The report names the file of a test and no line.
+            ...reportedLocation(test.file, undefined, this.options.trackedFiles),
             message,
             details,
         };
@@ -175612,7 +175146,6 @@ class MochaJsonParser {
 /**
  * @file Parses the JSON report written by RSpec.
  */
-const RSPEC_BACKTRACE_LOCATION = /^(.*?):(\d+):/u;
 /**
  * Tells whether a parsed value has the root structure of an RSpec JSON report.
  * @param value - The parsed value.
@@ -175688,24 +175221,12 @@ class RspecJsonParser {
             return undefined;
         }
         const details = backtrace.join('\n');
-        const src = this.getExceptionSource(backtrace);
-        const path = src?.path;
-        const line = src?.line;
         return {
-            path,
-            line,
+            // Where the example is declared.
+            ...reportedLocation(test.file_path, test.line_number, this.options.trackedFiles),
             message,
             details,
         };
-    }
-    getExceptionSource(backtrace) {
-        const re = RSPEC_BACKTRACE_LOCATION;
-        return backtrace
-            .map((text) => re.exec(text))
-            .flatMap((match) => match?.[1].startsWith('./')
-            ? [{ path: match[1], line: Number.parseInt(match[2], 10) }]
-            : [])
-            .at(0);
     }
 }
 
@@ -176321,10 +175842,13 @@ class TestReporter {
         const shortSummaries = reportOutputs
             .map((output) => output.shortSummary)
             .filter(Boolean);
-        // An annotation is extra, so a fault in finding a source line must not fail the run.
-        await annotateFailures(results, trackedFiles, this.maxAnnotations, process.env.GITHUB_WORKSPACE).catch((cause) => {
+        // An annotation is extra, so a fault in writing one must not fail the run.
+        try {
+            annotateFailures(results, this.maxAnnotations, process.env.GITHUB_WORKSPACE);
+        }
+        catch (cause) {
             warning(`Could not annotate the failed tests: ${String(cause)}`);
-        });
+        }
         const isFailed = results.some((tr) => tr.result === 'failed');
         const conclusion = isFailed ? 'failure' : 'success';
         const passed = results.reduce((sum, tr) => sum + tr.passed, 0);
