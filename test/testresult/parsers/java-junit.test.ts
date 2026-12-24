@@ -291,4 +291,29 @@ describe('java-junit tests', () => {
     await mkdir(path.dirname(outputPath), { recursive: true });
     await writeFile(outputPath, report);
   });
+
+  test.each([
+    ['a relative file', 'tests/test_a.py', '7', 'tests/test_a.py', 7],
+    ['an absolute file', '/home/w/tests/test_a.py', '7', 'tests/test_a.py', 7],
+    ['a file below a subdirectory', 'test_a.py', '7', 'tests/test_a.py', 7],
+    ['no line attribute', 'tests/test_a.py', '', 'tests/test_a.py', 2],
+    ['a line of zero', 'tests/test_a.py', '0', 'tests/test_a.py', 2],
+    ['an untracked file', 'gone.py', '7', 'tests/test_a.py', 2],
+  ])(
+    'places a failure that names %s',
+    async (_case, file, line, tracked, expected) => {
+      const parser = new JavaJunitParser({
+        parseErrors: true,
+        trackedFiles: ['tests/test_a.py'],
+      });
+      const attribute = line === '' ? '' : ` line="${line}"`;
+      const report = await parser.parse(
+        'junit.xml',
+        `<testsuite name="s" tests="1" failures="1" time="0"><testcase classname="c" name="n" time="0" file="${file}"${attribute}><failure message="m">at tests.Case.n(test_a.py:2)</failure></testcase></testsuite>`,
+      );
+      const error = report.suites[0]?.groups[0]?.tests[0]?.error;
+
+      expect([error?.path, error?.line]).toEqual([tracked, expected]);
+    },
+  );
 });

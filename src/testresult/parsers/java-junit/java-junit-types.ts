@@ -36,6 +36,7 @@ export interface TestCase {
   $: {
     classname: string;
     file?: string;
+    line?: string;
     name: string;
     time: string;
   };

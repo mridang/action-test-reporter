@@ -145,9 +145,9 @@ TestRunResult {
     self.fail("failed")
 AssertionError: failed
 ",
-                "line": undefined,
+                "line": 23,
                 "message": "AssertionError: failed",
-                "path": undefined,
+                "path": "tests/test_lib.py",
               },
               "name": "test_always_fail",
               "result": "failed",
@@ -160,9 +160,9 @@ AssertionError: failed
     raise Exception("error")
 Exception: error
 ",
-                "line": undefined,
+                "line": 30,
                 "message": "Exception: error",
-                "path": undefined,
+                "path": "tests/test_lib.py",
               },
               "name": "test_error",
               "result": "failed",
