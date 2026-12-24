@@ -183,7 +183,10 @@ export class JavaJunitParser implements TestParser {
 
     const failure = failures[0];
     const details = typeof failure === 'object' ? failure._ : failure;
-    const src = details ? this.exceptionThrowSource(details) : undefined;
+    // The report's own place wins. The trace is read only for reports that give none.
+    const src =
+      this.reportedSource(tc) ??
+      (details ? this.exceptionThrowSource(details) : undefined);
     const filePath = src?.filePath;
     const line = src?.line;
 
@@ -200,6 +203,29 @@ export class JavaJunitParser implements TestParser {
       details: details ?? '',
       message,
     };
+  }
+
+  /**
+   * The place the test case names in its `file` and `line` attributes, which pytest and PHPUnit write.
+   * The file must be one tracked file, given as it is, as an absolute path or relative to a subdirectory.
+   */
+  private reportedSource(
+    tc: TestCase,
+  ): { filePath: string; line: number } | undefined {
+    const line = Number(tc.$.line);
+    if (tc.$.file === undefined || !Number.isInteger(line) || line < 1) {
+      return undefined;
+    }
+    const file = normalizeFilePath(tc.$.file);
+    const named = this.trackedFiles[path.basename(file)] as
+      string[] | undefined;
+    const exact = named?.find(
+      (tracked) => file === tracked || file.endsWith(`/${tracked}`),
+    );
+    const below =
+      named?.filter((tracked) => tracked.endsWith(`/${file}`)) ?? [];
+    const filePath = exact ?? (below.length === 1 ? below[0] : undefined);
+    return filePath === undefined ? undefined : { filePath, line };
   }
 
   private exceptionThrowSource(
