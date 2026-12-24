@@ -50,7 +50,7 @@ jobs:
 - `name` (optional, default `tests`): Label for the report section.
 - `results-path` (optional): Comma-separated glob of result files (all must share the same format). The format is auto-detected. Provide when you want to publish test results.
 - `list-suites` / `list-tests` (optional, default `all`): `all`, `failed`, or `none`.
-- `max-annotations` (optional, default `10`): The most failed tests to annotate on their source line (max `50`, `0` turns it off).
+- `max-annotations` (optional, default `10`): The most failed tests to annotate on their source line (max `50`, `0` turns it off). Every annotation reads the same in every language: the title is `Test failed: <group> › <test>`, and the message starts with `file:line`. When the report names no file, as with Swift and Dart, the test is found by its name in the tracked files.
 - `upload-results` (optional, default `true`): Stores the result files as the artifact `test-results-<job>` for 14 days.
 - `fail-on-error` (optional, default `true`): Fail the workflow step when any test failed.
 - `fail-on-empty` (optional, default `true`): Fail the workflow step when no test or coverage results were found.

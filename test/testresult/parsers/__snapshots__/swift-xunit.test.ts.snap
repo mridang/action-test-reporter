@@ -23,7 +23,7 @@ TestRunResult {
             },
             TestCaseResult {
               "error": {
-                "details": undefined,
+                "details": "",
                 "line": undefined,
                 "message": "failed",
                 "path": undefined,

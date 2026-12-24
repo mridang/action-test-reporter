@@ -191,13 +191,13 @@ export class JavaJunitParser implements TestParser {
       typeof failure === 'object' ? failure.$.type : undefined;
     const failureMessage =
       typeof failure === 'object' ? failure.$.message : undefined;
-    const message = failureType
-      ? `${failureType}: ${failureMessage}`
-      : failureMessage;
+    const message =
+      [failureType, failureMessage].filter(Boolean).join(': ') || undefined;
     return {
       path: filePath,
       line,
-      details,
+      // A `<failure message="..."/>` element has no body.
+      details: details ?? '',
       message,
     };
   }

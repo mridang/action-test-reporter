@@ -169,12 +169,15 @@ class TestReporter {
       .map((output) => output.shortSummary)
       .filter(Boolean);
 
-    annotateFailures(
+    // An annotation is extra, so a fault in finding a source line must not fail the run.
+    await annotateFailures(
       results,
       trackedFiles,
       this.maxAnnotations,
       process.env.GITHUB_WORKSPACE,
-    );
+    ).catch((cause: unknown) => {
+      warning(`Could not annotate the failed tests: ${String(cause)}`);
+    });
 
     const isFailed = results.some((tr) => tr.result === 'failed');
     const conclusion = isFailed ? 'failure' : 'success';

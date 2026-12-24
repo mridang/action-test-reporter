@@ -216,8 +216,12 @@ test('annotates a failed test and keeps the build result when the report cannot 
   await run();
 
   expect(coreMock.error).toHaveBeenCalledWith(
-    'at test/main.test.ts:7:1',
-    expect.objectContaining({ file: 'test/main.test.ts', startLine: 7 }),
+    'test/main.test.ts:7\n\nat test/main.test.ts:7:1',
+    {
+      title: 'Test failed: s › fails',
+      file: 'test/main.test.ts',
+      startLine: 7,
+    },
   );
   expect(coreMock.setFailed).not.toHaveBeenCalled();
 });
