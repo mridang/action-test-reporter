@@ -9,11 +9,10 @@ import {
   TestSuiteResult,
 } from '../../test-results.js';
 import { isRecord } from '../../../record-guard.js';
+import { reportedLocation } from '../../utils/path-utilities.js';
 import type { ParseOptions, TestParser } from '../../test-parser.js';
 import type { TestCaseError, TestExecutionResult } from '../../test-results.js';
 import type { RspecJson, RspecExample } from './rspec-json-types.js';
-
-const RSPEC_BACKTRACE_LOCATION = /^(.*?):(\d+):/u;
 
 /**
  * Tells whether a parsed value has the root structure of an RSpec JSON report.
@@ -123,30 +122,15 @@ export class RspecJsonParser implements TestParser {
 
     const details = backtrace.join('\n');
 
-    const src = this.getExceptionSource(backtrace);
-    const path = src?.path;
-    const line = src?.line;
-
     return {
-      path,
-      line,
+      // Where the example is declared.
+      ...reportedLocation(
+        test.file_path,
+        test.line_number,
+        this.options.trackedFiles,
+      ),
       message,
       details,
     };
-  }
-
-  private getExceptionSource(
-    backtrace: string[],
-  ): { path: string; line: number } | undefined {
-    const re = RSPEC_BACKTRACE_LOCATION;
-
-    return backtrace
-      .map((text) => re.exec(text))
-      .flatMap((match) =>
-        match?.[1].startsWith('./')
-          ? [{ path: match[1], line: Number.parseInt(match[2], 10) }]
-          : [],
-      )
-      .at(0);
   }
 }

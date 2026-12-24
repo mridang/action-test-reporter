@@ -150,4 +150,36 @@ describe('rspec-json tests', () => {
     });
     expect(report).toMatch(CUSTOM_TITLE_HEADING);
   });
+
+  test.each([
+    ['its declaration', './spec/a_spec.rb', ['spec/a_spec.rb', 7]],
+    ['nothing when the file is untracked', './spec/gone.rb', [null, null]],
+  ])('places a failure on %s', async (_, file, expected) => {
+    const parser = new RspecJsonParser({
+      parseErrors: true,
+      trackedFiles: ['spec/a_spec.rb'],
+    });
+    const report = await parser.parse(
+      'r.json',
+      JSON.stringify({
+        examples: [
+          {
+            description: 't',
+            full_description: 't',
+            status: 'failed',
+            file_path: file,
+            line_number: 7,
+            exception: {
+              message: 'boom',
+              backtrace: ["./spec/a_spec.rb:12:in 'x'"],
+            },
+          },
+        ],
+        summary: { duration: 1 },
+      }),
+    );
+    const error = report.suites[0].groups[0].tests[0].error;
+
+    expect([error?.path ?? null, error?.line ?? null]).toEqual(expected);
+  });
 });

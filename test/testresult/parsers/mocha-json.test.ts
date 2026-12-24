@@ -203,4 +203,32 @@ describe('mocha-json tests', () => {
     });
     expect(report).toMatch(CUSTOM_TITLE_HEADING);
   });
+
+  test('places a failure on its file and on no line', async () => {
+    const parser = new MochaJsonParser({
+      parseErrors: true,
+      trackedFiles: ['test/a.js'],
+    });
+    const report = await parser.parse(
+      'r.json',
+      JSON.stringify({
+        stats: { duration: 1 },
+        passes: [],
+        pending: [],
+        failures: [
+          {
+            title: 't',
+            fullTitle: 't',
+            file: 'test/a.js',
+            err: { stack: 'at run (test/a.js:3:5)' },
+          },
+        ],
+      }),
+    );
+
+    expect(report.suites[0].groups[0].tests[0].error).toEqual({
+      path: 'test/a.js',
+      details: 'at run (test/a.js:3:5)',
+    });
+  });
 });

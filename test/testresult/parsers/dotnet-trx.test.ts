@@ -6,11 +6,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, test } from '@jest/globals';
 
-import {
-  DotnetTrxParser,
-  STACK_TRACE_LINE_BREAK,
-} from '../../../src/testresult/parsers/dotnet-trx/dotnet-trx-parser.js';
-import { randomStrings, referencePattern } from '../helpers/fuzz.js';
+import { DotnetTrxParser } from '../../../src/testresult/parsers/dotnet-trx/dotnet-trx-parser.js';
 import {
   DEFAULT_OPTIONS,
   getReport,
@@ -282,29 +278,21 @@ describe('dotnet-trx tests', () => {
   });
 });
 
-describe('stack trace line break pattern matches the original pattern', () => {
-  const originalBreak = referencePattern('', String.raw`\r*`, String.raw`\n`);
-
-  test('splits random texts the same way', () => {
-    const samples = randomStrings(
-      ['a', '\r', '\r', '\n', '\n', ' '],
-      150_000,
-      14,
+describe('dotnet-trx failure locations', () => {
+  test('takes no file or line from a stack trace', async () => {
+    const parser = new DotnetTrxParser({
+      parseErrors: true,
+      trackedFiles: ['a.cs'],
+      workDir: '/work/',
+    });
+    const report = await parser.parse(
+      'r.trx',
+      '<TestRun><Times start="2024-01-01T00:00:00.000+00:00" finish="2024-01-01T00:00:01.000+00:00"/><TestDefinitions><UnitTest id="1"><TestMethod className="C"/></UnitTest></TestDefinitions><Results><UnitTestResult testId="1" testName="t" outcome="Failed"><Output><ErrorInfo><Message>boom</Message><StackTrace>at C.T() in /work/a.cs:line 3</StackTrace></ErrorInfo></Output></UnitTestResult></Results></TestRun>',
     );
-    for (const sample of samples) {
-      expect({ sample, parts: sample.split(STACK_TRACE_LINE_BREAK) }).toEqual({
-        sample,
-        parts: sample.split(originalBreak),
-      });
-    }
-  });
 
-  test('stays fast on a long run of carriage returns', () => {
-    const started = Date.now();
-    const text = `${'\r'.repeat(200_000)}a`;
-    expect(text.split(STACK_TRACE_LINE_BREAK)).toEqual([text]);
-    expect(Date.now() - started).toBeLessThan(1000);
-    const shortText = `${'\r'.repeat(3000)}a`;
-    expect(shortText.split(originalBreak)).toEqual([shortText]);
+    expect(report.suites[0].groups[0].tests[0].error).toStrictEqual({
+      message: 'boom\nat C.T() in /work/a.cs:line 3',
+      details: 'boom\nat C.T() in /work/a.cs:line 3',
+    });
   });
 });

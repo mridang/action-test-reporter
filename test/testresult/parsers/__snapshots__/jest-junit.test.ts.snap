@@ -40,8 +40,6 @@ TestRunResult {
                 "details": "error.cpp:01
       Expected: true
       Which is: false >",
-                "line": undefined,
-                "path": undefined,
               },
               "name": "Test",
               "result": "failed",
@@ -116,8 +114,6 @@ Received: false
     at mapper (C:\\Users\\Michal\\Workspace\\example\\test-check\\reports\\jest\\node_modules\\jest-jasmine2\\build\\queueRunner.js:28:19)
     at C:\\Users\\Michal\\Workspace\\example\\test-check\\reports\\jest\\node_modules\\jest-jasmine2\\build\\queueRunner.js:75:41
     at processTicksAndRejections (internal/process/task_queues.js:97:5)",
-                "line": 10,
-                "path": "__tests__/main.test.js",
               },
               "name": "Failing test",
               "result": "failed",
@@ -134,8 +130,6 @@ Received: false
     at mapper (C:\\Users\\Michal\\Workspace\\example\\test-check\\reports\\jest\\node_modules\\jest-jasmine2\\build\\queueRunner.js:28:19)
     at C:\\Users\\Michal\\Workspace\\example\\test-check\\reports\\jest\\node_modules\\jest-jasmine2\\build\\queueRunner.js:75:41
     at processTicksAndRejections (internal/process/task_queues.js:97:5)",
-                "line": 2,
-                "path": "lib/main.js",
               },
               "name": "Exception in target unit",
               "result": "failed",
@@ -156,8 +150,6 @@ Received: false
     at mapper (C:\\Users\\Michal\\Workspace\\example\\test-check\\reports\\jest\\node_modules\\jest-jasmine2\\build\\queueRunner.js:28:19)
     at C:\\Users\\Michal\\Workspace\\example\\test-check\\reports\\jest\\node_modules\\jest-jasmine2\\build\\queueRunner.js:75:41
     at processTicksAndRejections (internal/process/task_queues.js:97:5)",
-                "line": 21,
-                "path": "__tests__/main.test.js",
               },
               "name": "Exception in test",
               "result": "failed",
@@ -190,8 +182,6 @@ Received: false
     at jasmine2 (C:\\Users\\Michal\\Workspace\\example\\test-check\\reports\\jest\\node_modules\\jest-jasmine2\\build\\index.js:230:13)
     at runTestInternal (C:\\Users\\Michal\\Workspace\\example\\test-check\\reports\\jest\\node_modules\\jest-runner\\build\\runTest.js:380:22)
     at runTest (C:\\Users\\Michal\\Workspace\\example\\test-check\\reports\\jest\\node_modules\\jest-runner\\build\\runTest.js:472:34)",
-                "line": 1,
-                "path": "__tests__/second.test.js",
               },
               "name": "Timeout test",
               "result": "failed",
@@ -22108,8 +22098,6 @@ Is good for you.")",
     at Object.<anonymous> (/home/example/example/jest/e2e/__tests__/jestChangedFiles.test.ts:418:28)
     at _callCircusTest (/home/example/example/jest/packages/jest-circus/build/run.js:218:5)
     at _runTest (/home/example/example/jest/packages/jest-circus/build/run.js:155:3)",
-                "line": 418,
-                "path": "e2e/__tests__/jestChangedFiles.test.ts",
               },
               "name": "gets changed files for hg",
               "result": "failed",
@@ -25469,8 +25457,6 @@ Received string:  "·
     at _runTestsForDescribeBlock (/home/example/example/jest/packages/jest-circus/build/run.js:66:9)
     at run (/home/example/example/jest/packages/jest-circus/build/run.js:25:3)
     at runAndTransformResultsToJestFormat (/home/example/example/jest/packages/jest-circus/build/legacy-code-todo-rewrite/jestAdapterInit.js:163:21)",
-                "line": 360,
-                "path": "e2e/__tests__/onlyChanged.test.ts",
               },
               "name": "gets changed files for hg",
               "result": "failed",

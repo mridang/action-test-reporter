@@ -26,9 +26,8 @@ TestRunResult {
     at Object.throwError (lib\\main.js:2:9)
     at Context.<anonymous> (test\\main.test.js:15:11)
     at processImmediate (internal/timers.js:461:21)",
-                "line": 2,
                 "message": "Some error",
-                "path": "lib/main.js",
+                "path": "test/main.test.js",
               },
               "name": "Exception in target unit",
               "result": "failed",
@@ -42,7 +41,6 @@ false !== true
 
     at Context.<anonymous> (test\\main.test.js:11:14)
     at processImmediate (internal/timers.js:461:21)",
-                "line": 11,
                 "message": "Expected values to be strictly equal:
 
 false !== true
@@ -63,7 +61,6 @@ false !== true
                 "details": "Error: Some error
     at Context.<anonymous> (test\\main.test.js:22:11)
     at processImmediate (internal/timers.js:461:21)",
-                "line": 22,
                 "message": "Some error",
                 "path": "test/main.test.js",
               },
@@ -93,9 +90,8 @@ false !== true
                 "details": "Error: Timeout of 1ms exceeded. For async tests and hooks, ensure "done()" is called; if returning a Promise, ensure it resolves. (C:\\Users\\Michal\\Workspace\\example\\test-reporter\\reports\\mocha\\test\\second.test.js)
     at listOnTimeout (internal/timers.js:554:17)
     at processTimers (internal/timers.js:497:7)",
-                "line": undefined,
                 "message": "Timeout of 1ms exceeded. For async tests and hooks, ensure "done()" is called; if returning a Promise, ensure it resolves. (C:\\Users\\Michal\\Workspace\\example\\test-reporter\\reports\\mocha\\test\\second.test.js)",
-                "path": undefined,
+                "path": "test/second.test.js",
               },
               "name": "Timeout test",
               "result": "failed",

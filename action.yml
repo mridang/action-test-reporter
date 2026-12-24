@@ -37,8 +37,8 @@ inputs:
     default: all
   max-annotations:
     description: >
-      The most failed tests to annotate on their source line. 0 turns annotations
-      off. Must be less or equal to 50. GitHub shows about 10 per step.
+      The most failed tests to annotate, on the file and line the report names.
+      0 turns annotations off. Must be less or equal to 50. GitHub shows about 10 per step.
     required: false
     default: '10'
   upload-results:

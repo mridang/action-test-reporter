@@ -8,7 +8,7 @@ A GitHub Action that parses test results and coverage files from popular tools a
 - Coverage: Auto-detects `clover`, `cobertura`, `gcov`, `gocover`, `jacoco`, `lcov`, and `llvm-cov` (JSON export, e.g. SwiftPM).
 - Writes directly to the Actions summary (no tokens required) with badges and tables.
 - Handles large suites with an optional summary-only mode.
-- Traces failures back to repository files when stack traces match tracked paths.
+- Annotates failed tests on the file and line that the report names. It never reads them out of stack traces.
 
 ## Why?
 
@@ -36,7 +36,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: npm ci
-      - run: npm test -- --coverage --testLocationInResults
+      - run: npm test -- --coverage
+        env:
+          JEST_JUNIT_ADD_FILE_ATTRIBUTE: 'true'
       - name: Publish test and coverage report
         uses: mridang/action-test-reporter@v1
         with:
@@ -50,7 +52,7 @@ jobs:
 - `name` (optional, default `tests`): Label for the report section.
 - `results-path` (optional): Comma-separated glob of result files (all must share the same format). The format is auto-detected. Provide when you want to publish test results.
 - `list-suites` / `list-tests` (optional, default `all`): `all`, `failed`, or `none`.
-- `max-annotations` (optional, default `10`): The most failed tests to annotate on their source line (max `50`, `0` turns it off). Every annotation reads the same in every language: the title is `Test failed: <group> › <test>`, and the message starts with `file:line`. When the report names no file, as with Swift and Dart, the test is found by its name in the tracked files.
+- `max-annotations` (optional, default `10`): The most failed tests to annotate (max `50`, `0` turns it off). The title is `Test failed: <group> › <test>`, and the message starts with `file:line`. See [Annotations](#annotations).
 - `upload-results` (optional, default `true`): Stores the result files as the artifact `test-results-<job>` for 14 days.
 - `fail-on-error` (optional, default `true`): Fail the workflow step when any test failed.
 - `fail-on-empty` (optional, default `true`): Fail the workflow step when no test or coverage results were found.
@@ -60,6 +62,20 @@ jobs:
 - `badge-title` (optional, default `tests`): Custom text for the summary badge.
 - `collapsed` (optional, default `auto`): `auto`, `always`, or `never` to control whether details are collapsed.
 - `coverage-path` (optional): Comma-separated glob of coverage reports.
+
+### Annotations
+
+The file and line of an annotation come only from fields of the report. A report that names a file and no line is annotated at line 1. A failed test whose report names no tracked file is still annotated, but not on a file.
+
+| Report                                                                     | File and line in the annotation                                     |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `rspec-json`                                                               | File and line where the example is declared                         |
+| `dart-json`, `flutter-json`                                                | File and line where the test is declared                            |
+| JUnit XML from PHPUnit or unittest                                         | The `file` and `line` of the test case                              |
+| JUnit XML from pytest                                                      | The `file` and `line` with `junit_family=xunit1`, otherwise none    |
+| `jest-junit`                                                               | File at line 1 with `JEST_JUNIT_ADD_FILE_ATTRIBUTE=true`, else none |
+| `mocha-json`                                                               | File at line 1                                                      |
+| `golang-json`, `dotnet-trx`, `dotnet-nunit`, Java JUnit XML, `swift-xunit` | None                                                                |
 
 ### Outputs
 

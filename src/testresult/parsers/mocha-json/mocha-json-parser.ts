@@ -8,8 +8,11 @@ import {
   TestRunResult,
   TestSuiteResult,
 } from '../../test-results.js';
-import { getExceptionSource } from '../../utils/node-utilities.js';
-import { getBasePath, normalizeFilePath } from '../../utils/path-utilities.js';
+import {
+  getBasePath,
+  normalizeFilePath,
+  reportedLocation,
+} from '../../utils/path-utilities.js';
 import { isRecord } from '../../../record-guard.js';
 import type { TestCaseError, TestExecutionResult } from '../../test-results.js';
 import type { ParseOptions, TestParser } from '../../test-parser.js';
@@ -131,15 +134,9 @@ export class MochaJsonParser implements TestParser {
       return undefined;
     }
 
-    const src = getExceptionSource(details, this.options.trackedFiles, (file) =>
-      this.getRelativePath(file),
-    );
-    const path = src?.path;
-    const line = src?.line;
-
     return {
-      path,
-      line,
+      // The report names the file of a test and no line.
+      ...reportedLocation(test.file, undefined, this.options.trackedFiles),
       message,
       details,
     };

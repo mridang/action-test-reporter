@@ -200,7 +200,7 @@ test('annotates a failed test and keeps the build result when the report cannot 
   const file = path.join(dir, 'annotated.xml');
   await writeFile(
     file,
-    '<testsuites><testsuite name="s" time="0.1"><testcase classname="s" name="fails" time="0.1">' +
+    '<testsuites><testsuite name="s" time="0.1"><testcase classname="s" name="fails" file="test/main.test.ts" time="0.1">' +
       '<failure message="boom">at test/main.test.ts:7:1</failure></testcase></testsuite></testsuites>',
   );
   setInputs({
@@ -216,11 +216,11 @@ test('annotates a failed test and keeps the build result when the report cannot 
   await run();
 
   expect(coreMock.error).toHaveBeenCalledWith(
-    'test/main.test.ts:7\n\nat test/main.test.ts:7:1',
+    'test/main.test.ts:1\n\nat test/main.test.ts:7:1',
     {
       title: 'Test failed: s › fails',
       file: 'test/main.test.ts',
-      startLine: 7,
+      startLine: 1,
     },
   );
   expect(coreMock.setFailed).not.toHaveBeenCalled();
