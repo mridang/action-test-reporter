@@ -153,8 +153,11 @@ export class JestJunitParser implements TestParser {
       return undefined;
     }
 
-    const details =
-      typeof tc.failure[0] === 'string' ? tc.failure[0] : tc.failure[0]._;
+    const [failure] = tc.failure;
+    // A `<failure message="..."/>` element has a message and no body.
+    const details = typeof failure === 'string' ? failure : (failure._ ?? '');
+    const message =
+      typeof failure === 'string' ? undefined : failure.$?.message;
     const src = getExceptionSource(details, this.options.trackedFiles, (file) =>
       this.getRelativePath(file),
     );
@@ -165,6 +168,8 @@ export class JestJunitParser implements TestParser {
       path,
       line,
       details,
+      // The text of the element is the better summary, so the message is kept only without it.
+      ...(details === '' && message !== undefined ? { message } : {}),
     };
   }
 

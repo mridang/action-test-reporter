@@ -45,9 +45,10 @@ export interface TestCase {
 }
 
 interface Failure {
-  _: string;
+  /** Absent for a `<failure message="..."/>` element. */
+  _?: string;
   $: {
     type?: string;
-    message: string;
+    message?: string;
   };
 }

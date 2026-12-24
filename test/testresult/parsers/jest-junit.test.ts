@@ -527,4 +527,17 @@ describe('jest-junit tests', () => {
     );
     expect(report).toMatch(CUSTOM_TITLE_WITH_SUMMARY);
   });
+
+  test('keeps the message of a failure element that has no body', async () => {
+    const parser = new JestJunitParser({ parseErrors: true, trackedFiles: [] });
+    const result = await parser.parse(
+      'r.xml',
+      '<testsuites><testsuite name="S"><testcase classname="C" name="t"><failure message="boom" /></testcase></testsuite></testsuites>',
+    );
+
+    expect(result.suites[0].groups[0].tests[0].error).toEqual({
+      details: '',
+      message: 'boom',
+    });
+  });
 });
