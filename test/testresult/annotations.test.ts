@@ -216,6 +216,18 @@ describe('describeFailure', () => {
   });
 });
 
+describe('describeFailure titles', () => {
+  test.each([
+    ['joins the group and the name', 'G', 'Test failed: G › adds'],
+    ['uses the suite without a group', '', 'Test failed: suite › adds'],
+    ['does not say the name twice', ' adds', 'Test failed: adds'],
+  ])('%s', (_, group, title) => {
+    expect(
+      describeFailure(failure('', 'suite', 'adds', group), 'a:1').title,
+    ).toBe(title);
+  });
+});
+
 describe('annotateFailures', () => {
   test('annotates the line with the location, the message and the name', async () => {
     await annotateFailures([run(1)], ['src/a.ts'], 10);

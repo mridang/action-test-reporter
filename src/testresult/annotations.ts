@@ -310,9 +310,12 @@ export function describeFailure(
     .trim()
     .split(LINE_BREAK)
     .slice(0, MESSAGE_LINES);
-  const context = failure.group || failure.suite;
+  const name = failure.name.trim();
+  const context = (failure.group || failure.suite).trim();
+  // Jest names the class of a test with no `describe` after the test itself.
+  const parts = context === name ? [name] : [context, name].filter(Boolean);
   return {
-    title: `Test failed: ${[context, failure.name].filter(Boolean).join(' › ')}`,
+    title: `Test failed: ${parts.join(' › ')}`,
     message: [where, '', ...lines].join('\n').trim(),
   };
 }
