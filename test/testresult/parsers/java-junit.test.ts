@@ -326,4 +326,28 @@ describe('java-junit tests', () => {
       ]);
     },
   );
+
+  test.each([
+    ['no file, by its class', '', 'com/example/MathTest.java', 1],
+    ['a file, which wins over the class', 'file="test.js"', 'test.js', null],
+    ['an untracked file, which still wins', 'file="gone.js"', null, null],
+  ])(
+    'places a failure that names %s',
+    async (_case, attributes, tracked, expected) => {
+      const parser = new JavaJunitParser({
+        parseErrors: true,
+        trackedFiles: ['test.js', 'com/example/MathTest.java'],
+      });
+      const report = await parser.parse(
+        'r.xml',
+        `<testsuite name="S"><testcase classname="com.example.MathTest" name="t" ${attributes}><failure>boom</failure></testcase></testsuite>`,
+      );
+      const error = report.suites[0]?.groups[0]?.tests[0]?.error;
+
+      expect([error?.path ?? null, error?.line ?? null]).toStrictEqual([
+        tracked,
+        expected,
+      ]);
+    },
+  );
 });

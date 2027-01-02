@@ -1,5 +1,5 @@
 /**
- * @file Puts a GitHub annotation on every failed test, on the file and line the report names.
+ * @file Puts a GitHub annotation on every failed test, on the file and line the parser gave it.
  */
 
 import path from 'node:path';

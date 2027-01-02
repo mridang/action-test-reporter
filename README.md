@@ -8,7 +8,7 @@ A GitHub Action that parses test results and coverage files from popular tools a
 - Coverage: Auto-detects `clover`, `cobertura`, `gcov`, `gocover`, `jacoco`, `lcov`, and `llvm-cov` (JSON export, e.g. SwiftPM).
 - Writes directly to the Actions summary (no tokens required) with badges and tables.
 - Handles large suites with an optional summary-only mode.
-- Annotates failed tests on the file and line that the report names. It never reads them out of stack traces.
+- Annotates failed tests on the file and line that the report names, or on the file of the test class when a JUnit report of a Go, Java or Swift test names none. It never reads them out of stack traces.
 
 ## Why?
 
@@ -65,17 +65,28 @@ jobs:
 
 ### Annotations
 
-The file and line of an annotation come only from fields of the report. A report that names a file and no line is annotated at line 1. A failed test whose report names no tracked file is still annotated, but not on a file.
+The file and line of an annotation come from fields of the report, and never from failure messages or stack traces. A report that names a file and no line is annotated at line 1. A failed test with no file is still annotated, but not on a file.
 
-| Report                                                                     | File and line in the annotation                                     |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `rspec-json`                                                               | File and line where the example is declared                         |
-| `dart-json`, `flutter-json`                                                | File and line where the test is declared                            |
-| JUnit XML from PHPUnit or unittest                                         | The `file` and `line` of the test case                              |
-| JUnit XML from pytest                                                      | The `file` and `line` with `junit_family=xunit1`, otherwise none    |
-| `jest-junit`                                                               | File at line 1 with `JEST_JUNIT_ADD_FILE_ATTRIBUTE=true`, else none |
-| `mocha-json`                                                               | File at line 1                                                      |
-| `golang-json`, `dotnet-trx`, `dotnet-nunit`, Java JUnit XML, `swift-xunit` | None                                                                |
+| Report                                      | File and line in the annotation                                     |
+| ------------------------------------------- | ------------------------------------------------------------------- |
+| `rspec-json`                                | File and line where the example is declared                         |
+| `dart-json`, `flutter-json`                 | File and line where the test is declared                            |
+| JUnit XML from PHPUnit or unittest          | The `file` and `line` of the test case                              |
+| JUnit XML from pytest                       | The `file` and `line` with `junit_family=xunit1`, otherwise none    |
+| `jest-junit`                                | File at line 1 with `JEST_JUNIT_ADD_FILE_ATTRIBUTE=true`, else none |
+| `mocha-json`                                | File at line 1                                                      |
+| JUnit XML from Go, such as gotestsum        | The `_test.go` file that declares the test function, at line 1      |
+| JUnit XML from Java                         | The `.java` file of the class, at line 1                            |
+| JUnit XML from Swift Testing or XCTest      | The file of the suite, at line 1                                    |
+| `golang-json`, `dotnet-trx`, `dotnet-nunit` | None                                                                |
+
+When a JUnit test case has no `file` attribute, the action finds the file from `classname` and `name` among the files Git tracks, and the repository must be checked out. A `file` attribute always wins. If no file or more than one fits, there is no file.
+
+- **Go**: the `classname` is the import path of the package. The module line of `go.mod` gives the folder, and `go.mod` must be at or below `working-directory`.
+- **Java**: `com.example.MathTest` is `com/example/MathTest.java`, and a nested `Outer$Inner` is the file of `Outer`. Classes without a package, Kotlin and Scala are left alone.
+- **Swift**: the `classname` is the module and suite types, and only files in a folder named after the module are searched. The file that declares the test in the suite wins, then the suite's declaration, then an extension of it. Tests outside a suite are left alone.
+
+Rust reports get no file.
 
 ### Outputs
 

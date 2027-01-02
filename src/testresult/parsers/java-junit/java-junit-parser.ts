@@ -5,13 +5,17 @@
 import path from 'node:path';
 import { parseStringPromise } from 'xml2js';
 import { isRecord } from '../../../record-guard.js';
-import { reportedLocation } from '../../utils/path-utilities.js';
+import {
+  createFileFinder,
+  testCaseLocation,
+} from '../../file-finders/file-finder.js';
 import {
   TestCaseResult,
   TestGroupResult,
   TestRunResult,
   TestSuiteResult,
 } from '../../test-results.js';
+import type { FileFinder } from '../../file-finders/file-finder.js';
 import type { ParseOptions, TestParser } from '../../test-parser.js';
 
 import type {
@@ -49,7 +53,14 @@ function isSingleSuiteReport(value: unknown): value is SingleSuiteReport {
  * Parser for JUnit-style XML reports commonly produced by Java test frameworks.
  */
 export class JavaJunitParser implements TestParser {
-  constructor(readonly options: ParseOptions) {}
+  private readonly findFile: FileFinder;
+
+  constructor(readonly options: ParseOptions) {
+    this.findFile = createFileFinder(
+      options.trackedFiles,
+      options.workDir ?? '.',
+    );
+  }
 
   async parse(filePath: string, content: string): Promise<TestRunResult> {
     const reportOrSuite = await this.getJunitReport(filePath, content);
@@ -168,10 +179,10 @@ export class JavaJunitParser implements TestParser {
     const failure = failures[0];
     const details = typeof failure === 'object' ? failure._ : failure;
     // pytest and PHPUnit write these attributes on the test case.
-    const location = reportedLocation(
-      tc.$.file,
-      tc.$.line,
+    const location = testCaseLocation(
+      tc.$,
       this.options.trackedFiles,
+      this.findFile,
     );
 
     const failureType =

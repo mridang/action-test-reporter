@@ -5,14 +5,18 @@
 import { parseStringPromise } from 'xml2js';
 import { isRecord } from '../../../record-guard.js';
 
-import { reportedLocation } from '../../utils/path-utilities.js';
-
+import {
+  createFileFinder,
+  testCaseLocation,
+} from '../../file-finders/file-finder.js';
 import {
   TestCaseResult,
   TestGroupResult,
   TestRunResult,
   TestSuiteResult,
 } from '../../test-results.js';
+import type { FileFinder } from '../../file-finders/file-finder.js';
+
 import type { TestCaseError, TestExecutionResult } from '../../test-results.js';
 import type { JunitReport, TestCase, TestSuite } from './jest-junit-types.js';
 import type { ParseOptions, TestParser } from '../../test-parser.js';
@@ -35,7 +39,14 @@ function isJunitReport(value: unknown): value is JunitReport {
  * Parser for JUnit XML reports emitted by Jest with the jest-junit reporter.
  */
 export class JestJunitParser implements TestParser {
-  constructor(readonly options: ParseOptions) {}
+  private readonly findFile: FileFinder;
+
+  constructor(readonly options: ParseOptions) {
+    this.findFile = createFileFinder(
+      options.trackedFiles,
+      options.workDir ?? '.',
+    );
+  }
 
   async parse(path: string, content: string): Promise<TestRunResult> {
     const ju = await this.getJunitReport(path, content);
@@ -156,10 +167,10 @@ export class JestJunitParser implements TestParser {
     const message =
       typeof failure === 'string' ? undefined : failure.$?.message;
     // jest-junit writes `file` when `addFileAttribute` is on. Other JUnit reports read here may add `line`.
-    const location = reportedLocation(
-      tc.$.file,
-      tc.$.line,
+    const location = testCaseLocation(
+      tc.$,
       this.options.trackedFiles,
+      this.findFile,
     );
 
     return {
