@@ -29975,7 +29975,7 @@ function reportedLocation(file, line, trackedFiles) {
 }
 
 /**
- * @file Puts a GitHub annotation on every failed test, on the file and line the report names.
+ * @file Puts a GitHub annotation on every failed test, on the file and line the parser gave it.
  */
 const LINE_BREAK = /\r?\n/u;
 const MESSAGE_LINES = 20;
@@ -84091,7 +84091,7 @@ function mapValuesSeries(obj, iteratee, callback) {
  *     // callback
  * });
  */
-function memoize(fn, hasher = v => v) {
+function memoize$1(fn, hasher = v => v) {
     var memo = Object.create(null);
     var queues = Object.create(null);
     var _fn = wrapAsync(fn);
@@ -86385,7 +86385,7 @@ var index = {
     mapValues,
     mapValuesLimit: mapValuesLimit$1,
     mapValuesSeries,
-    memoize,
+    memoize: memoize$1,
     nextTick,
     parallel,
     parallelLimit,
@@ -86518,7 +86518,7 @@ var async$6 = /*#__PURE__*/Object.freeze({
     mapValues: mapValues,
     mapValuesLimit: mapValuesLimit$1,
     mapValuesSeries: mapValuesSeries,
-    memoize: memoize,
+    memoize: memoize$1,
     nextTick: nextTick,
     parallel: parallel,
     parallelLimit: parallelLimit,
@@ -174778,6 +174778,259 @@ class GolangJsonParser {
 }
 
 /**
+ * @file Reads tracked source files for the file finders, once each.
+ */
+/**
+ * Remembers the result of a function for each key.
+ * @param compute - The function to remember.
+ * @returns A function that computes each key once.
+ * @example
+ * const length = memoize((text) => text.length);
+ */
+function memoize(compute) {
+    const cache = new Map();
+    return (key) => {
+        const cached = cache.get(key) ?? { value: compute(key) };
+        // eslint-disable-next-line functional/immutable-data -- a cache is the point of this function
+        cache.set(key, cached);
+        return cached.value;
+    };
+}
+/**
+ * Creates a reader of the files below a directory. A tracked file can be deleted, or be a submodule, so a file
+ * that cannot be read is undefined and never an error.
+ * @param root - The directory the tracked paths are relative to.
+ * @returns The reader.
+ * @example
+ * const read = createSourceReader('/work/app/');
+ */
+function createSourceReader(root) {
+    return memoize((file) => {
+        try {
+            // eslint-disable-next-line n/no-sync -- parsers read one test case at a time, synchronously
+            return fs$5.readFileSync(path$2.resolve(root, file), 'utf8');
+        }
+        catch {
+            return undefined;
+        }
+    });
+}
+
+/**
+ * @file Finds the file of a Go test from its package import path and function name.
+ */
+const MODULE_LINE = /^module[ \t]+"?([^\s"]+)/mu;
+const TOP_LEVEL_FUNCTION = /^func[ \t]+([\p{L}\p{N}_]+)[ \t]*\(/gmu;
+/**
+ * Creates the finder for Go reports, where the classname is the import path of the package and the name is the
+ * test function, followed by its subtests after slashes.
+ * @param trackedFiles - The files tracked by Git.
+ * @param read - Reads a tracked file.
+ * @returns The finder.
+ * @example
+ * const find = createGoFileFinder(trackedFiles, createSourceReader('.'));
+ * find('example.com/app/math', 'TestAdd/negative'); // 'math/add_test.go'
+ */
+function createGoFileFinder(trackedFiles, read) {
+    const modules = memoize(() => trackedFiles
+        .filter((file) => path$2.posix.basename(file) === 'go.mod')
+        .flatMap((file) => {
+        const name = MODULE_LINE.exec(read(file) ?? '')?.[1];
+        return name === undefined
+            ? []
+            : [{ name, folder: path$2.posix.dirname(file) }];
+    }));
+    const functions = memoize((file) => new Set(Array.from((read(file) ?? '').matchAll(TOP_LEVEL_FUNCTION), (match) => match[1])));
+    return (testClass, testName) => {
+        const matching = modules('').filter(({ name }) => testClass === name || testClass.startsWith(`${name}/`));
+        const longest = Math.max(0, ...matching.map(({ name }) => name.length));
+        const folders = new Set(matching
+            .filter(({ name }) => name.length === longest)
+            .map(({ name, folder }) => path$2.posix.join(folder, `.${testClass.slice(name.length)}`)));
+        const [topLevel] = testName.split('/');
+        const declaring = trackedFiles.filter((file) => file.endsWith('_test.go') &&
+            folders.has(path$2.posix.dirname(file)) &&
+            functions(file).has(topLevel));
+        return declaring.length === 1 ? declaring[0] : undefined;
+    };
+}
+
+/**
+ * @file Finds the file of a Java test from its fully qualified class name.
+ */
+const QUALIFIED_CLASS = /^(?:[\p{L}\p{N}_]+\.)+[\p{L}\p{N}_]+$/u;
+/**
+ * Creates the finder for Java reports. A public class is in the file named after it, in the folders of its
+ * package, and a nested class (`Outer$Inner`) is in the file of the outer class. A class without a package is
+ * left alone, because any file of that name would match it.
+ * @param trackedFiles - The files tracked by Git.
+ * @returns The finder.
+ * @example
+ * const find = createJavaFileFinder(['src/test/java/com/example/MathTest.java']);
+ * find('com.example.MathTest$Nested', 'adds');
+ */
+function createJavaFileFinder(trackedFiles) {
+    return (testClass) => {
+        const [outer] = testClass.split('$');
+        if (!QUALIFIED_CLASS.test(outer)) {
+            return undefined;
+        }
+        const file = `${outer.replaceAll('.', '/')}.java`;
+        const matching = trackedFiles.filter((tracked) => tracked === file || tracked.endsWith(`/${file}`));
+        return matching.length === 1 ? matching[0] : undefined;
+    };
+}
+
+/**
+ * @file Finds the file of a Swift test from the module and suite names of its classname.
+ */
+/**
+ * The parts of a Swift file that matter, in one scan. Comments and strings are matched so that the braces and
+ * keywords in them are skipped. `class func` is left to the function part.
+ */
+const TOKEN = new RegExp([
+    /\/\/[^\n]*/u,
+    /\/\*[^*]*\*+(?:[^*/][^*]*\*+)*\//u,
+    /"""(?:[^"]|"(?!""))*"""/u,
+    /#"(?:[^"\n]|"(?!#))*"#/u,
+    /"(?:\\.|[^"\\\n])*"/u,
+    /(?<brace>[{}])/u,
+    /\b(?<keyword>struct|class|actor|enum|extension|protocol)[ \t]+(?!(?:func|var|let|subscript)\b)(?<type>(?:`[^`\n]+`|[\p{L}\p{N}_.])+)/u,
+    /\bfunc[ \t]+`?(?<called>(?<=`)[^`\n]+|[\p{L}\p{N}_]+)/u,
+]
+    .map((part) => part.source)
+    .join('|'), 'gu');
+/** The function of a test name: all of a name in backticks, or what comes before the parameters. */
+const CALLED = /^(?:`[^`]+|[^(`]*)/u;
+/**
+ * Takes one token of a Swift file into the scan.
+ * @param scan - The scan so far.
+ * @param token - The named parts of the token.
+ * @returns The new scan.
+ * @example
+ * const next = step(scan, { brace: '{' });
+ */
+function step(scan, token) {
+    const { brace, keyword, type = '', called } = token;
+    const scope = scan.scopes.at(-1) ?? '';
+    if (brace === '{') {
+        const opened = scan.pending === '' ? scope : scan.pending;
+        return { ...scan, scopes: [...scan.scopes, opened], pending: '' };
+    }
+    if (brace === '}') {
+        return { ...scan, scopes: scan.scopes.slice(0, -1) };
+    }
+    if (called !== undefined) {
+        return {
+            ...scan,
+            found: [...scan.found, ['functions', `${scope}/${called}`]],
+        };
+    }
+    if (keyword === undefined) {
+        return scan;
+    }
+    // An extension names its type from the top of the file, a declaration from where it is.
+    const bare = type.replaceAll('`', '');
+    const pending = keyword === 'extension' || scope === '' ? bare : `${scope}.${bare}`;
+    if (keyword === 'protocol') {
+        return { ...scan, pending };
+    }
+    const kind = keyword === 'extension' ? 'extensions' : 'types';
+    return { ...scan, pending, found: [...scan.found, [kind, pending]] };
+}
+/**
+ * Lists the types and functions that a Swift file declares, following the braces to name nested types.
+ * @param source - The content of the file.
+ * @returns The declarations.
+ * @example
+ * const { types } = declarationsOf('struct A { struct B {} }'); // 'A' and 'A.B'
+ */
+function declarationsOf(source) {
+    const { found } = Array.from(source.matchAll(TOKEN)).reduce((scan, match) => step(scan, match.groups ?? {}), { scopes: [], pending: '', found: [] });
+    const ofKind = (kind) => new Set(found.flatMap(([of, name]) => (of === kind ? [name] : [])));
+    return {
+        types: ofKind('types'),
+        extensions: ofKind('extensions'),
+        functions: ofKind('functions'),
+    };
+}
+/**
+ * Creates the finder for Swift reports, where the classname is the module and the names of the suite types, and
+ * the name is the function. Only files in a folder named after the module are searched. The file that declares
+ * the test function in the suite wins, then the one that declares the suite, then the one that extends it. A
+ * test outside any suite has no file.
+ * @param trackedFiles - The files tracked by Git.
+ * @param read - Reads a tracked file.
+ * @returns The finder.
+ * @example
+ * const find = createSwiftFileFinder(trackedFiles, createSourceReader('.'));
+ * find('AppTests.MathTests', 'adds()'); // 'Tests/AppTests/MathTests.swift'
+ */
+function createSwiftFileFinder(trackedFiles, read) {
+    const declarations = memoize((file) => declarationsOf(read(file) ?? ''));
+    return (testClass, testName) => {
+        const [moduleName, ...suites] = testClass.split('.');
+        if (suites.length === 0) {
+            return undefined;
+        }
+        const files = trackedFiles.filter((file) => file.endsWith('.swift') &&
+            file.split('/').slice(0, -1).includes(moduleName));
+        const suite = suites.join('.').replaceAll('`', '');
+        // An extension may spell out the module.
+        const names = [suite, `${moduleName}.${suite}`];
+        const called = CALLED.exec(testName)?.[0].replace('`', '') ?? '';
+        const withFunction = files.filter((file) => names.some((name) => declarations(file).functions.has(`${name}/${called}`)));
+        const declaring = files.filter((file) => declarations(file).types.has(suite));
+        const extending = files.filter((file) => names.some((name) => declarations(file).extensions.has(name)));
+        const best = [withFunction, declaring, extending].find((found) => found.length > 0) ??
+            [];
+        return best.length === 1 ? best[0] : undefined;
+    };
+}
+
+/**
+ * @file Gives a failed JUnit test its file when the report names only its class.
+ */
+/**
+ * Creates the finder that tries the rules of every language and answers only when they agree on one file.
+ * @param trackedFiles - The files tracked by Git.
+ * @param root - The directory the tracked paths are relative to.
+ * @returns The finder.
+ * @example
+ * const find = createFileFinder(trackedFiles, '.');
+ */
+function createFileFinder(trackedFiles, root) {
+    const read = createSourceReader(root);
+    const finders = [
+        createGoFileFinder(trackedFiles, read),
+        createJavaFileFinder(trackedFiles),
+        createSwiftFileFinder(trackedFiles, read),
+    ];
+    return (testClass, testName) => {
+        const found = new Set(finders.flatMap((find) => find(testClass, testName) ?? []));
+        const [file] = found;
+        return found.size === 1 ? file : undefined;
+    };
+}
+/**
+ * Places a test case. A `file` attribute always decides, even when it names no tracked file. Without one, the
+ * file is found from the class and is annotated at line 1.
+ * @param testCase - The attributes of the test case.
+ * @param trackedFiles - The files tracked by Git.
+ * @param findFile - Finds the file of a class.
+ * @returns The place of the test, or undefined when there is none.
+ * @example
+ * const location = testCaseLocation(tc.$, trackedFiles, findFile);
+ */
+function testCaseLocation(testCase, trackedFiles, findFile) {
+    if (testCase.file !== undefined) {
+        return reportedLocation(testCase.file, testCase.line, trackedFiles);
+    }
+    const file = findFile(testCase.classname ?? '', testCase.name.trim());
+    return file === undefined ? undefined : { path: file, line: 1 };
+}
+
+/**
  * @file Parses JUnit XML test results produced by Java test runners.
  */
 /**
@@ -174805,8 +175058,10 @@ function isSingleSuiteReport(value) {
  */
 class JavaJunitParser {
     options;
+    findFile;
     constructor(options) {
         this.options = options;
+        this.findFile = createFileFinder(options.trackedFiles, options.workDir ?? '.');
     }
     async parse(filePath, content) {
         const reportOrSuite = await this.getJunitReport(filePath, content);
@@ -174899,7 +175154,7 @@ class JavaJunitParser {
         const failure = failures[0];
         const details = typeof failure === 'object' ? failure._ : failure;
         // pytest and PHPUnit write these attributes on the test case.
-        const location = reportedLocation(tc.$.file, tc.$.line, this.options.trackedFiles);
+        const location = testCaseLocation(tc.$, this.options.trackedFiles, this.findFile);
         const failureType = typeof failure === 'object' ? failure.$.type : undefined;
         const failureMessage = typeof failure === 'object' ? failure.$.message : undefined;
         const message = [failureType, failureMessage].filter(Boolean).join(': ') || undefined;
@@ -174932,8 +175187,10 @@ function isJunitReport(value) {
  */
 class JestJunitParser {
     options;
+    findFile;
     constructor(options) {
         this.options = options;
+        this.findFile = createFileFinder(options.trackedFiles, options.workDir ?? '.');
     }
     async parse(path, content) {
         const ju = await this.getJunitReport(path, content);
@@ -175023,7 +175280,7 @@ class JestJunitParser {
         const details = typeof failure === 'string' ? failure : (failure._ ?? '');
         const message = typeof failure === 'string' ? undefined : failure.$?.message;
         // jest-junit writes `file` when `addFileAttribute` is on. Other JUnit reports read here may add `line`.
-        const location = reportedLocation(tc.$.file, tc.$.line, this.options.trackedFiles);
+        const location = testCaseLocation(tc.$, this.options.trackedFiles, this.findFile);
         return {
             ...location,
             details,
